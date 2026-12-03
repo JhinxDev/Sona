@@ -7,12 +7,13 @@
 **Local voice dictation for Windows. Your voice, your words, on your PC.**
 
 [![MIT License](https://img.shields.io/badge/license-MIT-FF3B5C?style=flat-square)](LICENSE)
+![Status: Beta](https://img.shields.io/badge/status-Beta-7C5CFF?style=flat-square)
 ![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-0078D4?style=flat-square)
 [![Latest Release](https://img.shields.io/github/v/release/JhinxDev/Sona?style=flat-square&color=7C5CFF)](https://github.com/JhinxDev/Sona/releases/latest)
 [![CI](https://github.com/JhinxDev/Sona/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JhinxDev/Sona/actions/workflows/ci.yml)
 [![Clipboard CI](https://github.com/JhinxDev/Sona/actions/workflows/windows-clipboard.yml/badge.svg?branch=main)](https://github.com/JhinxDev/Sona/actions/workflows/windows-clipboard.yml)
 
-[Download Windows Installer (v0.7.2)](https://github.com/JhinxDev/Sona/releases/download/v0.7.2/Sona-Setup-0.7.2.exe) · [Install Guide](docs/INSTALL.md) · [Release Notes](https://github.com/JhinxDev/Sona/releases/tag/v0.7.2) · [SHA-256 Checksums](https://github.com/JhinxDev/Sona/releases/download/v0.7.2/SHA256SUMS.txt) · [Changelog](CHANGELOG.md)
+[Download Latest Windows Installer](https://github.com/JhinxDev/Sona/releases/latest) · [Install Guide](docs/INSTALL.md) · [Latest Release Notes](https://github.com/JhinxDev/Sona/releases/latest) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -23,7 +24,7 @@ your own computer. Keep a model warm for quick reuse, polish wording locally,
 add your vocabulary, keep a reviewable draft, and mute your Discord microphone
 while you dictate. No Sona account, no subscription and no cloud speech service.
 
-The published Windows installer is **v0.7.2**, an unsigned early preview. See the [install guide](docs/INSTALL.md) for first-run setup and uninstall instructions. Build-from-source instructions are below.
+Sona is an **early Beta release**. The published Windows installer on [GitHub Releases](https://github.com/JhinxDev/Sona/releases/latest) is an unsigned preview with SHA-256 checksums. See the [install guide](docs/INSTALL.md) for first-run setup and uninstall instructions. Build-from-source instructions are below.
 
 [![Watch the Sona trailer: dictation with no subscription](docs/images/sona-trailer-r11b.jpg)](https://www.youtube.com/watch?v=Xyz4TkNP58w)
 
@@ -35,7 +36,7 @@ narration, music and background art. [Capture details](docs/images/README.md).
 
 ## Install on Windows
 
-Use the [published Windows installer](https://github.com/JhinxDev/Sona/releases/tag/v0.7.2),
+Use the [latest Windows installer](https://github.com/JhinxDev/Sona/releases/latest),
 or compile the current source with `tools/installer/build-installer.ps1`. See
 [installing Sona](docs/INSTALL.md) for requirements, first-run model steps,
 uninstall behavior and the unsigned-preview warning. The installer is

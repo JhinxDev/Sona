@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Mark Sona as Beta in `README.md` and use evergreen `/releases/latest` download links.
+
 ## 0.7.2 - CI installer portability fix
 
 - **Installer build portability**: use drive-safe `[IO.Path]::Combine` checks in
