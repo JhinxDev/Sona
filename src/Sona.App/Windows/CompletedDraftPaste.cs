@@ -127,11 +127,14 @@ public sealed partial class Insertion
                 // Exactly one paste gesture, never per-character typing or retries.
                 LastDeliveryRoute = "ClipboardPaste";
                 LastPasteReadback = PasteReadback.GestureRejected;
-                if (!transport.Paste()) return (false, "Windows did not accept the full paste shortcut. Check the destination before retrying.");
+                if (!transport.Paste()) return (false, ProcessElevation.IsHigherPrivilegeThanCurrent(target.OwnerProcessId)
+                    ? "The destination app is running as Administrator while Sona is running normally. Windows blocks pasting into elevated apps. Run Sona as Administrator or use Ctrl+V."
+                    : "Windows did not accept the full paste shortcut. Check the destination before retrying.");
                 pasted = true;
             }
             string? confirmedText = null;
             var readbackInterrupted = false;
+            var readbackMixed = false;
             LastPasteReadback = PasteReadback.Unavailable;
             for (var i = 0; i < 12; i++)
             {
@@ -171,7 +174,8 @@ public sealed partial class Insertion
                     LastPasteReadback = PasteReadback.Mismatch;
                     continue;
                 }
-                var documentAfter = documentBefore == null ? null : transport.ReadDocumentText(target);
+                var documentAfter = transport.ReadDocumentText(target);
+                if (documentBefore == null && documentAfter != null) readbackMixed = true;
                 if (documentBefore != null && documentAfter != null && ConfirmsCompleteInsertion(documentBefore, documentAfter, text))
                 {
                     confirmedText = NormalizePasted(documentAfter);
@@ -188,6 +192,21 @@ public sealed partial class Insertion
             if (!submit) return (true, confirmed ? "Complete draft inserted once. Nothing was submitted." : "Text insertion requested once. Check the result; nothing was submitted.");
             if (confirmed && readbackInterrupted)
                 return (true, "Draft inserted. Check the composer before pressing Enter because the focused field was temporarily unavailable.");
+            if (!confirmed && !unicode && pasted && !readbackInterrupted && !readbackMixed && LastPasteReadback == PasteReadback.Unavailable &&
+                before == null && documentBefore == null && !cancellation.IsCancellationRequested)
+            {
+                await transport.Delay(180);
+                var submitCapture = CapturePasteTarget(target);
+                if (!cancellation.IsCancellationRequested && !ModifiersDown() && !transport.EnterHeld && transport.ClipboardSequence == sequence &&
+                    submitCapture.Target is { } sameComposer && Same(target, sameComposer) && IsForegroundWindow(sameComposer))
+                {
+                    LastSubmissionAccepted = transport.Enter();
+                    return LastSubmissionAccepted
+                        ? (true, "Draft pasted and Enter sent once to the same composer.")
+                        : (true, "Draft pasted. Windows did not confirm the complete Enter keystroke. Check the composer before retrying.");
+                }
+                return (true, "Draft pasted, but Enter was withheld because composer focus or keys changed.");
+            }
             if (!confirmed || cancellation.IsCancellationRequested || !Same(target, CapturePasteTarget(target).Target) || ModifiersDown() || transport.EnterHeld || !unicode && transport.ClipboardSequence != sequence)
                 return (true, "Text insertion was requested, but sending was withheld because the full draft, focus or key state could not be confirmed. Review the composer and press Enter yourself.");
             // Re-read immediately before Return. No old or partial draft is sent.

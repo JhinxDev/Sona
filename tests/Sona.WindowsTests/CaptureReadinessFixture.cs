@@ -133,6 +133,17 @@ internal static class CaptureReadinessFixture
                     try { await Acquire(() => { if (++calls == 2) admitted = false; return calls == 1 ? Pane() : Ready(); }, () => admitted); Check(false, "Admission must survive the final capture"); }
                     catch (OperationCanceledException) { Check(calls == 2, "Admission revoked inside capture cannot authorize a recorder start"); }
 
+                    calls = 0;
+                    var paneTick1 = Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Pane.Id }, 101, 31001, true, 4, 5);
+                    var paneTick2 = Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Pane.Id }, 101, 31001, true, 5, 6);
+                    var settledReady = Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Edit.Id }, 101, 31001, true, 6, 6);
+                    var settledResult = await Acquire(() => ++calls switch { 1 => paneTick1, 2 => paneTick2, _ => settledReady });
+                    Check(settledResult.Status == TargetCaptureStatus.Ready && settledResult.Target != null && calls == 3,
+                        "Multi-tick Chromium Pane settling within the same window resolves to Ready");
+                    var customWritable = Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Custom.Id, ReadOnly = false }, 101, 31001, true, 7, 7);
+                    Check(customWritable.Status == TargetCaptureStatus.Ready && customWritable.Target != null,
+                        "Explicitly writable Custom composer is accepted directly without Pane polling");
+
                     using var insertion = new Insertion(() => Ready().Target, () => false, _ => throw new Exception("No output expected during acquisition"));
                     window = new MainWindow(["--test-ui"], insertion);
                     var captureProperty = typeof(MainWindow).GetProperty("TargetCaptureForTests", flags);

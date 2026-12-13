@@ -32,6 +32,8 @@ public sealed class Preferences
     public string CleanupMode { get; set; } = "Always";
     public string CleanupTone { get; set; } = "formal";
     public string CleanupEngine { get; set; } = "Auto";
+    public string CleanupModel { get; set; } = CleanupModelCatalog.DefaultId;
+    public string CleanupInstructions { get; set; } = "";
     public int CleanupIdleMinutes { get; set; } = 10;
     public int Device { get; set; } = -1;
     public bool AutoInsert { get; set; } = true;
@@ -74,6 +76,8 @@ public sealed class Preferences
         CleanupMode = CleanupMode,
         CleanupTone = CleanupTone,
         CleanupEngine = CleanupEngine,
+        CleanupModel = CleanupModel,
+        CleanupInstructions = CleanupInstructions,
         CleanupIdleMinutes = CleanupIdleMinutes,
         Device = Device,
         AutoInsert = AutoInsert,
@@ -91,7 +95,7 @@ public sealed class Preferences
         Terms = [.. Terms],
         Vocabulary = [.. Vocabulary],
         Snippets = [.. Snippets],
-        AppModes = AppModes.Select(m => new AppMode(m.App, m.Style, m.Tone)).ToList(),
+        AppModes = AppModes.Select(m => new AppMode(m.App, m.Style, m.Tone, m.Instructions)).ToList(),
         OnboardingDismissed = OnboardingDismissed
     };
 
@@ -122,6 +126,8 @@ public sealed class Preferences
             CleanupMode == other.CleanupMode &&
             CleanupTone == other.CleanupTone &&
             CleanupEngine == other.CleanupEngine &&
+            CleanupModel == other.CleanupModel &&
+            CleanupInstructions == other.CleanupInstructions &&
             CleanupIdleMinutes == other.CleanupIdleMinutes &&
             AppModes.SequenceEqual(other.AppModes);
     }
@@ -159,12 +165,14 @@ public sealed class Preferences
         if (Engine is not ("Auto" or "FastCpu")) Engine = "Auto";
         if (Model != "auto" && !ModelCatalog.All.Any(m => m.Id == Model)) Model = "auto";
         ModelIdleMinutes = Math.Clamp(ModelIdleMinutes, 0, 240);
-        if (RecordingDisplay is not ("Panel" or "Capsule")) RecordingDisplay = "Capsule";
+        if (RecordingDisplay is not ("Island" or "Wavebar" or "Capsule" or "Panel")) RecordingDisplay = "Capsule";
         Theme = ThemeCatalog.Resolve(Theme).Id;
         if (ShortcutMode is not ("Hold" or "Toggle")) ShortcutMode = "Hold";
         if (CleanupMode is not ("Always" or "Auto")) CleanupMode = "Always";
-        if (CleanupTone is not ("formal" or "casual" or "very casual")) CleanupTone = "formal";
+        if (CleanupTone is not ("formal" or "casual" or "very casual" or "prompt")) CleanupTone = "formal";
         if (CleanupEngine is not ("Auto" or "Cpu")) CleanupEngine = "Auto";
+        CleanupModel = CleanupModelCatalog.Resolve(CleanupModel).Id;
+        CleanupInstructions = Sona.Core.AppModes.CleanInstructions(CleanupInstructions);
         CleanupIdleMinutes = Math.Clamp(CleanupIdleMinutes, 0, 240);
         if (Style is not ("Clean" or "Verbatim" or "Notes")) Style = "Clean";
         if (Device < -1 || Device > 255) Device = -1;
@@ -181,7 +189,8 @@ public sealed class Preferences
             {
                 App = x.App.Trim(),
                 Style = Sona.Core.AppModes.ValidStyle(x.Style) ? x.Style : "Clean",
-                Tone = Sona.Core.AppModes.ValidTone(x.Tone) ? x.Tone : "formal"
+                Tone = Sona.Core.AppModes.ValidTone(x.Tone) ? x.Tone : "formal",
+                Instructions = Sona.Core.AppModes.CleanInstructions(x.Instructions)
             })
             .DistinctBy(x => x.App, StringComparer.OrdinalIgnoreCase).Take(Sona.Core.AppModes.Maximum).ToList();
     }

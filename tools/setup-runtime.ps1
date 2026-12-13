@@ -10,10 +10,10 @@ function FetchChecked([string]$Url,[string]$Destination,[string]$Hash,[string]$A
     if ((Get-FileHash -LiteralPath $taskPart -Algorithm $Algorithm).Hash.ToLowerInvariant() -ne $Hash) { throw "Downloaded dependency hash differs: $Destination" }
     Move-Item -LiteralPath $taskPart -Destination $Destination
 }
-$taskArchive = Join-Path $taskRoot 'downloads\whisper-b5454-x64.zip'
+$taskArchive = Join-Path $taskRoot 'downloads\whisper-b5907-x64.zip'
 $taskEngine = Join-Path $taskRoot 'whisper\Release\whisper-cli.exe'
 if (!(Test-Path -LiteralPath $taskEngine)) {
-    FetchChecked 'https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-x64.zip' $taskArchive '6ba69e3482d7826214f90a6a9c84ca07782aec1e1d0c6a7c30c994fd5d816ccb'
+    FetchChecked 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip' $taskArchive 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b'
     $taskExtraction = Join-Path $taskRoot ('extract-' + [guid]::NewGuid().ToString('N'))
     Expand-Archive -LiteralPath $taskArchive -DestinationPath $taskExtraction
     New-Item -ItemType Directory -Path (Join-Path $taskRoot 'whisper') -Force | Out-Null

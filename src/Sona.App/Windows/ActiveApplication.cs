@@ -84,6 +84,7 @@ internal sealed class RecordingDestinationContext
     public DraftTarget? Destination { get; private set; }
     public string DestinationName { get; private set; } = "No focused text field";
     public bool DestinationChanged { get; private set; }
+    public bool WindowDeparted { get; private set; }
     public bool IsRecordingContext { get; private set; }
     public string Label => !IsRecordingContext ? "Active app: " + ActiveAppName : Destination == null ? "Draft only · " + ActiveAppName
         : DestinationChanged ? "Draft stays in Sona · " + (ActiveAppName == DestinationName ? DestinationName + " focus changed" : DestinationName + " → " + ActiveAppName) : DestinationName;
@@ -92,13 +93,23 @@ internal sealed class RecordingDestinationContext
         ActiveAppName = app.Name;
         ActiveAppIcon = app.Icon ?? ApplicationIconCache.DefaultIcon;
         if (IsRecordingContext && Destination != null && !DestinationChanged && app.Window == Destination.Window && app.ProcessId == Destination.OwnerProcessId && app.FocusEpoch == Destination.FocusEpoch && ReferenceEquals(DestinationIcon, ApplicationIconCache.DefaultIcon)) DestinationIcon = ActiveAppIcon;
+        if (IsRecordingContext && Destination != null && (app.Window != Destination.Window || app.ProcessId != Destination.OwnerProcessId)) WindowDeparted = true;
         if (IsRecordingContext && Destination != null && (app.Window != Destination.Window || app.ProcessId != Destination.OwnerProcessId || app.FocusEpoch != Destination.FocusEpoch)) DestinationChanged = true;
+    }
+    public bool TryReconfirmSameField(DraftTarget reconfirmed)
+    {
+        if (!IsRecordingContext || Destination == null || WindowDeparted) return false;
+        if (reconfirmed.Window != Destination.Window || reconfirmed.OwnerProcessId != Destination.OwnerProcessId ||
+            reconfirmed.ProcessId != Destination.ProcessId || !reconfirmed.RuntimeId.SequenceEqual(Destination.RuntimeId)) return false;
+        Destination = reconfirmed;
+        DestinationChanged = false;
+        return true;
     }
     public void Begin(DraftTarget? destination, string name, ImageSource? icon = null)
     {
-        Destination = destination; DestinationName = name; DestinationIcon = icon ?? ApplicationIconCache.DefaultIcon; DestinationChanged = false; IsRecordingContext = true;
+        Destination = destination; DestinationName = name; DestinationIcon = icon ?? ApplicationIconCache.DefaultIcon; DestinationChanged = false; WindowDeparted = false; IsRecordingContext = true;
     }
-    public void End() { IsRecordingContext = false; Destination = null; DestinationChanged = false; }
+    public void End() { IsRecordingContext = false; Destination = null; DestinationChanged = false; WindowDeparted = false; }
 }
 
 /// <summary>At most one local extraction in flight and 32 frozen icons retained. No shell/network lookup.</summary>

@@ -148,6 +148,17 @@ Check(invalidHistory && File.ReadAllText(historyPath) == "{malformed", "Malforme
 preferences = new Preferences { ShortcutMode = "Toggle", KeepHistory = true }; preferences.Save(path);
 Check(Preferences.Load(path).ShortcutMode == "Toggle" && Preferences.Load(path).KeepHistory, "Explicit toggle mode and opt-in history survive reload"); File.Delete(path);
 Check(ModelCatalog.All.Select(m => m.Id).Distinct().Count() == ModelCatalog.All.Count && ModelCatalog.All.All(m => m.Sha256.Length == 64 && m.Bytes > 0 && m.DownloadUrl.Contains(m.Revision)), "Speech model identities pin their provider conversion revision, file size and SHA256");
+Check(ModelCatalog.Get("qwen3-asr-1.7b").IsTranscribeCpp && ModelCatalog.Get("nemotron-3.5-asr").IsParakeet && ModelCatalog.Get("parakeet-v3").IsParakeet, "Speech catalog registers Qwen3-ASR 1.7B, Nemotron 3.5 ASR, and Parakeet v3 with expected backends");
+Check(CleanupModelCatalog.All.Count == 3 && CleanupModelCatalog.DefaultId == "spokenly-cleanup-1" && CleanupModelCatalog.RecommendedGpuId == "qwen3.5-4b" && CleanupModelCatalog.All.All(m => m.Sha256.Length == 64 && m.Bytes > 0 && m.DownloadUrl.Contains(m.Revision)), "Cleanup model catalog pins three models with valid revisions and hashes");
+foreach (var display in new[] { "Island", "Wavebar", "Capsule", "Panel" })
+{
+    var displayPrefs = new Preferences { RecordingDisplay = display }; displayPrefs.Normalize();
+    Check(displayPrefs.RecordingDisplay == display, $"Recording display '{display}' is accepted");
+}
+Check(CleanupPolicy.SkipModel("Open the file.", new Preferences { CleanupMode = "Auto" }), "Auto skips already-clean formal short sentences without instructions");
+Check(!CleanupPolicy.SkipModel("Um open the file.", new Preferences { CleanupMode = "Auto" }), "Auto does not skip short sentences containing fillers or repair cues");
+Check(!CleanupPolicy.SkipModel("Open the file.", new Preferences { CleanupMode = "Auto", CleanupInstructions = "Prefer imperative" }), "Auto never skips cleanup when custom instructions are set");
+Check(!CleanupPolicy.SkipModel("Open the file.", new Preferences { CleanupMode = "Auto", CleanupTone = "prompt" }), "Auto never skips cleanup in AI Prompt tone");
 LiveDraftChecks.Run(Check);
 PreferenceRecoveryChecks.Run(Check);
 SpeechProtocolChecks.Run(Check);

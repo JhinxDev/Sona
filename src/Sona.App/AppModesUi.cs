@@ -12,7 +12,8 @@ public partial class MainWindow
     private sealed record AppModeRow(AppMode Mode)
     {
         public string App => Mode.App;
-        public string Summary => AppMode.StyleLabel(Mode.Style) + " style, " + AppMode.ToneLabel(Mode.Tone) + " tone";
+        public string Summary => AppMode.StyleLabel(Mode.Style) + " style, " + AppMode.ToneLabel(Mode.Tone) + " tone"
+            + (string.IsNullOrWhiteSpace(Mode.Instructions) ? "" : " · custom instructions");
         public string RemoveLabel => "Remove mode for " + Mode.App;
     }
 
@@ -77,9 +78,11 @@ public partial class MainWindow
         { AppModeResult.Text = "A rule for " + app + " already exists. Remove it first, or enter a different app name."; return; }
         var style = (string)((ComboBoxItem)AppModeStyle.SelectedItem).Content;
         var tone = (string)((ComboBoxItem)AppModeTone.SelectedItem).Content switch
-        { "Casual" => "casual", "Lowercase" => "very casual", _ => "formal" };
-        pendingAppModes.Add(new AppMode(app, style, tone));
+        { "Casual" => "casual", "Lowercase" => "very casual", "AI Prompt" => "prompt", _ => "formal" };
+        var instructions = AppModes.CleanInstructions(AppModeInstructions?.Text);
+        pendingAppModes.Add(new AppMode(app, style, tone, instructions));
         AppModeApp.Clear();
+        AppModeInstructions?.Clear();
         AppModeResult.Text = "Rule added for " + app + ". Save preferences to keep it.";
         RefreshAppModes();
         RefreshSettingsActions();

@@ -33,14 +33,22 @@ public partial class Overlay : Window
     {
         var available = !quietIdentity && !ReferenceEquals(appIcon, Windows.ApplicationIconCache.DefaultIcon);
         SetValue(ActiveAppIconPropertyKey, available ? appIcon : Windows.ApplicationIconCache.DefaultIcon);
-        PanelIconPlate.Visibility = CapsuleIconPlate.Visibility = NoticeIcon.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
-        PanelIconColumn.Width = new GridLength(available ? 20 : 0); CapsuleIconColumn.Width = new GridLength(available ? 15 : 0);
+        PanelIconPlate.Visibility = CapsuleIconPlate.Visibility = IslandIconPlate.Visibility = WavebarIconPlate.Visibility = NoticeIcon.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        PanelIconColumn.Width = new GridLength(available ? 20 : 0);
+        CapsuleIconColumn.Width = new GridLength(available ? 20 : 0);
+        IslandIconColumn.Width = new GridLength(available ? 24 : 0);
+        WavebarIconColumn.Width = new GridLength(available ? 22 : 0);
     }
     private const int SampleCount = 28;
+    private const int CapsuleCount = 24;
+    private const int IslandCount = 16;
+    private const int WavebarCount = 14;
     private readonly double[] samples = new double[SampleCount];
     private readonly double[] displayed = new double[SampleCount];
     private readonly Rectangle[] panelBars = new Rectangle[SampleCount];
-    private readonly Rectangle[] capsuleBars = new Rectangle[SampleCount];
+    private readonly Rectangle[] capsuleBars = new Rectangle[CapsuleCount];
+    private readonly Rectangle[] islandBars = new Rectangle[IslandCount];
+    private readonly Rectangle[] wavebarBars = new Rectangle[WavebarCount];
     private readonly DispatcherTimer animation;
     private readonly Stopwatch frameClock = new();
     private System.Windows.Forms.Screen? targetScreen;
@@ -60,22 +68,24 @@ public partial class Overlay : Window
     private void QuickCleanup_Click(object sender, RoutedEventArgs e) => QuickCleanupRequested?.Invoke();
     public void SetQuickCleanup(string mode, bool enabled)
     {
-        CapsuleCleanup.Content = mode == "Auto" ? "A" : mode == "Always" ? "✦" : "○"; CapsuleCleanup.IsEnabled = enabled;
+        var symbol = mode == "Auto" ? "A" : mode == "Always" ? "✦" : "○";
+        CapsuleCleanup.Content = IslandCleanup.Content = symbol;
+        CapsuleCleanup.IsEnabled = IslandCleanup.IsEnabled = enabled;
         var next = mode == "Off" ? "Auto" : mode == "Auto" ? "Always" : "Off";
-        CapsuleCleanup.ToolTip = enabled ? $"Text cleanup: {mode}. Click for {next}." : $"Text cleanup: {mode}. Available after this draft finishes.";
-        System.Windows.Automation.AutomationProperties.SetName(CapsuleCleanup, $"Text cleanup: {mode}. Click for {next}.");
+        var tip = enabled ? $"Text cleanup: {mode}. Click for {next}." : $"Text cleanup: {mode}. Available after this draft finishes.";
+        var name = $"Text cleanup: {mode}. Click for {next}.";
+        CapsuleCleanup.ToolTip = IslandCleanup.ToolTip = tip;
+        System.Windows.Automation.AutomationProperties.SetName(CapsuleCleanup, name);
+        System.Windows.Automation.AutomationProperties.SetName(IslandCleanup, name);
     }
 
     public Overlay()
     {
         InitializeComponent();
-        for (var i = 0; i < SampleCount; i++)
-        {
-            panelBars[i] = MakeBar(4, 2);
-            capsuleBars[i] = MakeBar(3, 1);
-            PanelWave.Children.Add(panelBars[i]);
-            CapsuleWave.Children.Add(capsuleBars[i]);
-        }
+        for (var i = 0; i < SampleCount; i++) { panelBars[i] = MakeBar(3.5, 2); PanelWave.Children.Add(panelBars[i]); }
+        for (var i = 0; i < CapsuleCount; i++) { capsuleBars[i] = MakeBar(3, 1.5); CapsuleWave.Children.Add(capsuleBars[i]); }
+        for (var i = 0; i < IslandCount; i++) { islandBars[i] = MakeBar(3, 1.25); IslandWave.Children.Add(islandBars[i]); }
+        for (var i = 0; i < WavebarCount; i++) { wavebarBars[i] = MakeBar(2.5, 1.25); WavebarWave.Children.Add(wavebarBars[i]); }
         animation = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
         animation.Tick += Animate;
         SourceInitialized += (_, _) =>
@@ -101,31 +111,70 @@ public partial class Overlay : Window
         return bar;
     }
 
+    private static string NormalizeDisplayId(string? id)
+    {
+        if (string.Equals(id, "Island", StringComparison.OrdinalIgnoreCase)) return "Island";
+        if (string.Equals(id, "Wavebar", StringComparison.OrdinalIgnoreCase)) return "Wavebar";
+        if (string.Equals(id, "Capsule", StringComparison.OrdinalIgnoreCase)) return "Capsule";
+        return "Panel";
+    }
+
     public void SetDisplay(string id)
     {
-        display = string.Equals(id, "Capsule", StringComparison.OrdinalIgnoreCase) ? "Capsule" : "Panel";
+        display = NormalizeDisplayId(id);
         if (retainedNotice)
         {
             NoticeDisplay.Visibility = Visibility.Visible;
-            PanelDisplay.Visibility = CapsuleDisplay.Visibility = TranscriptArea.Visibility = Visibility.Collapsed;
-            Width = 228; MinHeight = 66;
-            Shell.Padding = new Thickness(8); Shell.CornerRadius = new CornerRadius(22);
+            PanelDisplay.Visibility = CapsuleDisplay.Visibility = IslandDisplay.Visibility = WavebarDisplay.Visibility = TranscriptArea.Visibility = Visibility.Collapsed;
+            Width = 240; MinHeight = 62;
+            Shell.Padding = new Thickness(8); Shell.CornerRadius = new CornerRadius(20);
             if (IsVisible) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Position);
             return;
         }
         NoticeDisplay.Visibility = Visibility.Collapsed;
+        PanelDisplay.Visibility = display == "Panel" ? Visibility.Visible : Visibility.Collapsed;
+        CapsuleDisplay.Visibility = display == "Capsule" ? Visibility.Visible : Visibility.Collapsed;
+        IslandDisplay.Visibility = display == "Island" ? Visibility.Visible : Visibility.Collapsed;
+        WavebarDisplay.Visibility = display == "Wavebar" ? Visibility.Visible : Visibility.Collapsed;
         var panel = display == "Panel";
-        PanelDisplay.Visibility = panel ? Visibility.Visible : Visibility.Collapsed;
-        CapsuleDisplay.Visibility = panel ? Visibility.Collapsed : Visibility.Visible;
         ReviewDraft.Visibility = panel ? Visibility.Visible : Visibility.Collapsed;
         TranscriptStage.Visibility = panel && !string.IsNullOrEmpty(TranscriptStage.Text) ? Visibility.Visible : Visibility.Collapsed;
         LiveTranscript.Margin = new Thickness(0, panel ? 5 : 0, 0, 0);
-        Width = panel || TranscriptArea.Visibility == Visibility.Visible ? 320 : 228;
-        MinHeight = panel ? 144 : 66;
-        Shell.Padding = new Thickness(panel ? 10 : 8);
-        Shell.CornerRadius = new CornerRadius(panel ? 18 : 22);
+        UpdateShellGeometry();
         RefreshTranscriptTail();
         if (IsVisible) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Position);
+    }
+
+    private void UpdateShellGeometry()
+    {
+        var hasTranscript = !retainedNotice && TranscriptArea.Visibility == Visibility.Visible;
+        switch (display)
+        {
+            case "Island":
+                Width = hasTranscript ? 320 : 256;
+                MinHeight = 42;
+                Shell.Padding = new Thickness(8, 6, 8, 6);
+                Shell.CornerRadius = new CornerRadius(hasTranscript ? 18 : 21);
+                break;
+            case "Wavebar":
+                Width = hasTranscript ? 320 : 188;
+                MinHeight = 36;
+                Shell.Padding = new Thickness(7, 5, 7, 5);
+                Shell.CornerRadius = new CornerRadius(18);
+                break;
+            case "Capsule":
+                Width = hasTranscript ? 320 : 252;
+                MinHeight = 60;
+                Shell.Padding = new Thickness(9, 7, 9, 7);
+                Shell.CornerRadius = new CornerRadius(18);
+                break;
+            default:
+                Width = 320;
+                MinHeight = 136;
+                Shell.Padding = new Thickness(10);
+                Shell.CornerRadius = new CornerRadius(18);
+                break;
+        }
     }
 
     public void UpdateTarget(string name)
@@ -135,9 +184,11 @@ public partial class Overlay : Window
         PanelTarget.Text = quietIdentity ? "" : label;
         CapsuleTarget.Text = quietIdentity ? "" : label.StartsWith("Draft stays in Sona · ", StringComparison.Ordinal) ? "Draft stays in Sona" : label;
         PanelTarget.Visibility = CapsuleTarget.Visibility = quietIdentity ? Visibility.Collapsed : Visibility.Visible;
-        PanelTarget.ToolTip = CapsuleTarget.ToolTip = PanelAppImage.ToolTip = CapsuleAppImage.ToolTip = name;
+        PanelTarget.ToolTip = CapsuleTarget.ToolTip = PanelAppImage.ToolTip = CapsuleAppImage.ToolTip = IslandAppImage.ToolTip = WavebarAppImage.ToolTip = name;
         System.Windows.Automation.AutomationProperties.SetName(PanelAppImage, name);
         System.Windows.Automation.AutomationProperties.SetName(CapsuleAppImage, name);
+        System.Windows.Automation.AutomationProperties.SetName(IslandAppImage, name);
+        System.Windows.Automation.AutomationProperties.SetName(WavebarAppImage, name);
         RefreshIconPresence();
     }
 
@@ -183,26 +234,34 @@ public partial class Overlay : Window
         if (changed)
         {
             lastLabel = label; lastHint = hint;
-            PanelLabel.Text = CapsuleLabel.Text = listening ? "Recording" : label;
-            PanelRecordingDot.Visibility = CapsuleRecordingDot.Visibility = listening ? Visibility.Visible : Visibility.Collapsed;
-            if (!wasListening || !listening) { indicatorSeconds = 0; PanelRecordingDot.Opacity = CapsuleRecordingDot.Opacity = 1; }
+            var displayLabel = listening ? "Recording" : label;
+            PanelLabel.Text = CapsuleLabel.Text = IslandLabel.Text = WavebarLabel.Text = displayLabel;
+            PanelRecordingDot.Visibility = CapsuleRecordingDot.Visibility = IslandRecordingDot.Visibility = WavebarRecordingDot.Visibility = listening ? Visibility.Visible : Visibility.Collapsed;
+            if (!wasListening || !listening) { indicatorSeconds = 0; PanelRecordingDot.Opacity = CapsuleRecordingDot.Opacity = IslandRecordingDot.Opacity = WavebarRecordingDot.Opacity = 1; }
             var busy = label is "Preparing your draft" or "Transcribing" or "Polishing" or "Preparing" or "Checking model" or "Loading model";
-            PanelBusy.Visibility = CapsuleBusy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-            PanelBusy.IsIndeterminate = CapsuleBusy.IsIndeterminate = busy && SystemParameters.ClientAreaAnimation;
-            PanelBusy.Value = CapsuleBusy.Value = 0;
+            PanelBusy.Visibility = CapsuleBusy.Visibility = IslandBusy.Visibility = WavebarBusy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            PanelBusy.IsIndeterminate = CapsuleBusy.IsIndeterminate = IslandBusy.IsIndeterminate = WavebarBusy.IsIndeterminate = busy && SystemParameters.ClientAreaAnimation;
+            PanelBusy.Value = CapsuleBusy.Value = IslandBusy.Value = WavebarBusy.Value = 0;
             var busyBackground = busy && !SystemParameters.ClientAreaAnimation ? "Accent" : "Inset";
             PanelBusy.SetResourceReference(System.Windows.Controls.ProgressBar.BackgroundProperty, busyBackground);
             CapsuleBusy.SetResourceReference(System.Windows.Controls.ProgressBar.BackgroundProperty, busyBackground);
-            PanelWave.Visibility = CapsuleWave.Visibility = busy ? Visibility.Hidden : Visibility.Visible;
-            PanelHint.Text = CapsuleHint.Text = hint;
-            CapsuleHint.Visibility = listening && !showRecordingHint || string.IsNullOrWhiteSpace(hint) ? Visibility.Collapsed : Visibility.Visible;
+            IslandBusy.SetResourceReference(System.Windows.Controls.ProgressBar.BackgroundProperty, busyBackground);
+            WavebarBusy.SetResourceReference(System.Windows.Controls.ProgressBar.BackgroundProperty, busyBackground);
+            PanelWave.Visibility = CapsuleWave.Visibility = listening || !busy ? Visibility.Visible : Visibility.Hidden;
+            IslandWave.Visibility = WavebarWave.Visibility = !listening && (busy || !string.IsNullOrEmpty(displayLabel)) ? Visibility.Collapsed : Visibility.Visible;
+            IslandBusyPanel.Visibility = WavebarBusyPanel.Visibility = IslandWave.Visibility == Visibility.Collapsed ? Visibility.Visible : Visibility.Collapsed;
+            PanelHint.Text = CapsuleHint.Text = IslandHint.Text = WavebarHint.Text = hint;
+            var showCompactHint = !listening || showRecordingHint;
+            CapsuleHint.Visibility = !showCompactHint || string.IsNullOrWhiteSpace(hint) ? Visibility.Collapsed : Visibility.Visible;
+            IslandHint.Visibility = !showCompactHint || string.IsNullOrWhiteSpace(hint) || !showRecordingHint ? Visibility.Collapsed : Visibility.Visible;
+            WavebarHint.Visibility = !showCompactHint || string.IsNullOrWhiteSpace(hint) || !showRecordingHint ? Visibility.Collapsed : Visibility.Visible;
             Shell.ToolTip = string.IsNullOrWhiteSpace(hint) ? label : $"{label}. {hint}";
-            PanelStop.Visibility = CapsuleStop.Visibility = listening ? Visibility.Visible : Visibility.Hidden;
+            PanelStop.Visibility = CapsuleStop.Visibility = IslandStop.Visibility = listening ? Visibility.Visible : Visibility.Hidden;
         }
         var time = listening ? elapsed : "";
         if (PanelTime.Text != time)
         {
-            PanelTime.Text = CapsuleTime.Text = time;
+            PanelTime.Text = CapsuleTime.Text = IslandTime.Text = time;
             System.Windows.Automation.AutomationProperties.SetName(Shell, listening ? $"Sona recording, {elapsed}. {hint}" : $"Sona {label}. {hint}");
         }
         else if (!listening || changed) System.Windows.Automation.AutomationProperties.SetName(Shell, listening ? $"Sona recording, {elapsed}. {hint}" : $"Sona {label}. {hint}");
@@ -244,15 +303,26 @@ public partial class Overlay : Window
         indicatorSeconds += dt;
         var opacity = SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast
             ? .82 + .18 * Math.Cos(indicatorSeconds * Math.PI * 2 / 1.8) : 1;
-        PanelRecordingDot.Opacity = CapsuleRecordingDot.Opacity = opacity;
+        PanelRecordingDot.Opacity = CapsuleRecordingDot.Opacity = IslandRecordingDot.Opacity = WavebarRecordingDot.Opacity = opacity;
         for (var i = 0; i < SampleCount; i++)
         {
             var target = samples[i];
             var duration = target > displayed[i] ? .035 : .095;
             displayed[i] += (target - displayed[i]) * (1 - Math.Exp(-dt / duration));
             if (displayed[i] < .001) displayed[i] = 0;
-            panelBars[i].Height = 3 + displayed[i] * 29;
-            capsuleBars[i].Height = 3 + displayed[i] * 19;
+            panelBars[i].Height = 3 + displayed[i] * 24;
+        }
+        UpdateBarRow(capsuleBars, 15, 3);
+        UpdateBarRow(islandBars, 18, 3);
+        UpdateBarRow(wavebarBars, 16, 3);
+    }
+
+    private void UpdateBarRow(Rectangle[] row, double amplitude, double floorHeight)
+    {
+        for (var i = 0; i < row.Length; i++)
+        {
+            var src = Math.Clamp(i * SampleCount / row.Length, 0, SampleCount - 1);
+            row[i].Height = floorHeight + displayed[src] * amplitude;
         }
     }
 
@@ -261,7 +331,10 @@ public partial class Overlay : Window
         Array.Clear(samples);
         Array.Clear(displayed);
         hasSamples = false;
-        for (var i = 0; i < SampleCount; i++) panelBars[i].Height = capsuleBars[i].Height = 3;
+        foreach (var bar in panelBars) bar.Height = 3;
+        foreach (var bar in capsuleBars) bar.Height = 3;
+        foreach (var bar in islandBars) bar.Height = 3;
+        foreach (var bar in wavebarBars) bar.Height = 3;
     }
 
     public event Action? ReviewRequested;
@@ -281,10 +354,9 @@ public partial class Overlay : Window
     }
     private bool UpdateCapsuleWidth()
     {
-        var next = !retainedNotice && (display == "Panel" || TranscriptArea.Visibility == Visibility.Visible) ? 320 : 228;
-        if (Width == next) return false;
-        Width = next;
-        return true;
+        var previous = Width;
+        UpdateShellGeometry();
+        return Width != previous;
     }
     public void SetReviewAction(bool visible)
     { TranscriptArea.Visibility = !retainedNotice && visible && (display == "Panel" || !string.IsNullOrEmpty(transcriptText)) ? Visibility.Visible : Visibility.Collapsed; UpdateCapsuleWidth(); }

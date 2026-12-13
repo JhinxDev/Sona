@@ -33,10 +33,10 @@ public partial class MainWindow
         next.CheckForUpdates = CheckUpdates.IsChecked == true; next.CloseToTray = CloseToTray.IsChecked == true;
         next.Startup = StartWithWindows.IsChecked == true; next.KeepHistory = KeepHistory.IsChecked == true;
         // Per-app rules are edited on the Modes page and committed by Save preferences.
-        next.AppModes = pendingAppModes.Select(mode => new AppMode(mode.App, mode.Style, mode.Tone)).ToList();
+        next.AppModes = pendingAppModes.Select(mode => new AppMode(mode.App, mode.Style, mode.Tone, mode.Instructions)).ToList();
         next.ShortcutMode = ShortcutMode.SelectedIndex == 1 ? "Toggle" : "Hold";
         next.Theme = ThemeChoice.SelectedItem is ThemeDefinition theme ? theme.Id : "charcoal";
-        next.RecordingDisplay = PanelDisplay.IsChecked == true ? "Panel" : "Capsule";
+        next.RecordingDisplay = SelectedRecordingDisplay();
         next.ModelIdleMinutes = preferences.ModelIdleMinutes;
         ReadCleanupPreferences(next);
         return next;
@@ -45,10 +45,13 @@ public partial class MainWindow
     private void InitializeSettingsActions()
     {
         RefreshProtectionFields();
-        foreach (var choice in new[] { SpeechLanguage, TranscriptionEngine, DraftStyle, Device, ShortcutMode, CleanupModeChoice, CleanupToneChoice, CleanupEngineChoice, CleanupIdleChoice, ThemeChoice })
+        foreach (var choice in new[] { SpeechLanguage, TranscriptionEngine, DraftStyle, Device, ShortcutMode, CleanupModelChoice, CleanupModeChoice, CleanupToneChoice, CleanupEngineChoice, CleanupIdleChoice, ThemeChoice })
             choice.SelectionChanged += (_, _) => RefreshSettingsActions();
         foreach (var choice in new[] { SoundEffects, PasteCompletedDraft, EnterToSend, LiveTranscription, AutoInsert, CopyToClipboard, CopyOnInsertionFailure, CheckUpdates, CloseToTray, StartWithWindows, KeepHistory, CleanupEnabled })
         { choice.Checked += (_, _) => RefreshSettingsActions(); choice.Unchecked += (_, _) => RefreshSettingsActions(); }
+        CleanupModelChoice.SelectionChanged += (_, _) => RefreshCleanupModelDescription();
+        CleanupInstructionsBox.TextChanged += (_, _) => RefreshSettingsActions();
+        IslandDisplay.Checked += (_, _) => RefreshSettingsActions(); WavebarDisplay.Checked += (_, _) => RefreshSettingsActions();
         PanelDisplay.Checked += (_, _) => RefreshSettingsActions(); CapsuleDisplay.Checked += (_, _) => RefreshSettingsActions();
         ProtectionEnabled.Checked += ProtectionToggleChanged; ProtectionEnabled.Unchecked += ProtectionToggleChanged;
         SilenceIncoming.Checked += ProtectionToggleChanged; SilenceIncoming.Unchecked += ProtectionToggleChanged;
@@ -91,12 +94,13 @@ public partial class MainWindow
         CancelModelDownloadButton.Content = downloadingModel != null ? "Cancel download" : "Retry partial-file cleanup";
         CancelModelDownloadButton.IsEnabled = downloadingModel != null || !SettingsBusy;
 
+        var selectedCleanupModel = CleanupModelChoice?.SelectedItem is ComboBoxItem cmItem ? (string)cmItem.Tag : preferences.CleanupModel;
         var setupNeeded = !cleanupModel.AvailableFor(next);
         var cleanupResident = cleanupModel.LoadedBackend != null || cleanupModel.CleanupPending;
         InstallCleanupButton.Visibility = setupNeeded && !cleanupInstalling ? Visibility.Visible : Visibility.Collapsed;
         InstallCleanupButton.IsEnabled = !SettingsBusy;
         var selectedBackend = CleanupAssets.ResolveBackend(preferences.CleanupEngine);
-        LoadCleanupButton.Visibility = !cleanupModel.CleanupPending && cleanupModel.LoadedBackend != selectedBackend ? Visibility.Visible : Visibility.Collapsed;
+        LoadCleanupButton.Visibility = !cleanupModel.CleanupPending && (cleanupModel.LoadedBackend != selectedBackend || cleanupModel.LoadedModelId != selectedCleanupModel) ? Visibility.Visible : Visibility.Collapsed;
         LoadCleanupButton.IsEnabled = !SettingsBusy && preferences.CleanupEnabled && preferences.Style != "Verbatim" && cleanupModel.AvailableFor(preferences);
         LoadCleanupButton.ToolTip = preferences.CleanupEnabled ? "Load the saved cleanup backend." : "Enable cleanup and save preferences first.";
         UnloadCleanupButton.Visibility = cleanupResident ? Visibility.Visible : Visibility.Collapsed;

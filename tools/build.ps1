@@ -12,6 +12,8 @@ if (Test-Path -LiteralPath $sdkDotnet) {
     $dotnet = 'dotnet'
 }
 $taskRepo = Split-Path $PSScriptRoot -Parent
+& $dotnet build "$taskRepo\src\Sona.SpeechWorker\Sona.SpeechWorker.csproj" -c Release --disable-build-servers -p:UseSharedCompilation=false -p:RestorePackagesWithLockFile=true
+if ($LASTEXITCODE -ne 0) { throw 'Speech worker build failed' }
 & $dotnet build "$taskRepo\src\Sona.App\Sona.App.csproj" -c Release --disable-build-servers -p:UseSharedCompilation=false -p:RestorePackagesWithLockFile=true
 if ($LASTEXITCODE -ne 0) { throw 'App build failed' }
 & $dotnet build "$taskRepo\src\Sona.Agent\Sona.Agent.csproj" -c Release --disable-build-servers -p:UseSharedCompilation=false -p:RestorePackagesWithLockFile=true

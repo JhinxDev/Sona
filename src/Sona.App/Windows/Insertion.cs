@@ -117,6 +117,7 @@ public sealed partial class Insertion : IDisposable
     }
     public bool IsForegroundCurrent(DraftTarget? target) => target != null && target.Window == GetForegroundWindow() && GetWindowThreadProcessId(target.Window, out var owner) != 0 && owner == target.OwnerProcessId && target.FocusEpoch == FocusEpoch;
     public static bool Same(DraftTarget? target, DraftTarget? current) => target != null && current != null && target.Window == current.Window && target.ProcessId == current.ProcessId && target.OwnerProcessId == current.OwnerProcessId && target.RuntimeId.SequenceEqual(current.RuntimeId) && target.FocusEpoch == current.FocusEpoch;
+    internal static bool SameFieldIdentity(DraftTarget? target, DraftTarget? current) => target != null && current != null && target.Window == current.Window && target.ProcessId == current.ProcessId && target.OwnerProcessId == current.OwnerProcessId && target.RuntimeId.SequenceEqual(current.RuntimeId);
     public async Task<(bool Inserted, string Detail)> InsertAsync(DraftTarget? target, string text, CancellationToken cancellation = default)
     {
         if (target == null) return (false, "Focus an editable field, then use the recording shortcut. Your transcript is ready to copy.");
@@ -131,7 +132,9 @@ public sealed partial class Insertion : IDisposable
         if (ModifiersDown()) return (false, "A modifier key changed before insertion. Your transcript is safe here.");
         cancellation.ThrowIfCancellationRequested();
         var sent = send != null ? send(text) : SendInput((uint)input.Length, input, Marshal.SizeOf<Input>());
-        if (sent == 0) return (false, "Windows blocked insertion. Check that the destination is not running as administrator.");
+        if (sent == 0) return (false, ProcessElevation.IsHigherPrivilegeThanCurrent(target.OwnerProcessId)
+            ? "The destination app is running as Administrator while Sona is running normally. Windows blocks pasting into elevated apps. Run Sona as Administrator or use Ctrl+V."
+            : "Windows blocked insertion. Check that the destination is not running as administrator.");
         if (sent != input.Length) return (true, "Windows accepted only part of the input. Check your draft; automatic retry is disabled to prevent duplicates.");
         return (true, "Text sent to the captured field. Check the result; nothing was submitted.");
     }

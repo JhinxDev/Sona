@@ -93,12 +93,14 @@ internal static class PersonalizationFixture
                         Check(history.Items.OfType<HistoryItem>().Count(x => x.Saved) == 1 && HistoryStore.Load(Path.Combine(profile, "saved-drafts.json")).Count == 1, "Clearing recent history preserves saved drafts");
                         ((TabControl)Field("Pages")).SelectedIndex = 3; await Task.Delay(50); window.UpdateLayout();
                         var families = (WrapPanel)Field("ModelFamilies");
-                        Check(families.Children.Count == 2 && ((TextBlock)Field("SelectedModelSummary")).Text.Contains("Whisper Large"), "Family navigation and selected-model summary are above scrolling content");
+                        Check(families.Children.Count == 3 && ((TextBlock)Field("SelectedModelSummary")).Text.Contains("Whisper Large"), "Family navigation and selected-model summary are above scrolling content");
                         Check(((WrapPanel)Field("ModelCards")).Children.Count == 6 && ((WrapPanel)Field("ModelCards")).Children.OfType<FrameworkElement>().All(x => x.ActualWidth <= 304), "Whisper renders six compact model cards");
                         Capture("models-whisper.png");
                         ((Button)families.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(20);
-                        Check(((WrapPanel)Field("ModelCards")).Children.Count == 1 && ((TextBlock)Field("SelectedModelSummary")).Text.Contains("Whisper"), "Browsing Parakeet does not change the selected Whisper model");
+                        Check(((WrapPanel)Field("ModelCards")).Children.Count == 2 && ((TextBlock)Field("SelectedModelSummary")).Text.Contains("Whisper"), "Browsing NVIDIA Parakeet/Nemotron does not change the selected Whisper model");
                         Capture("models-parakeet.png");
+                        ((Button)families.Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(20);
+                        Check(((WrapPanel)Field("ModelCards")).Children.Count == 1 && ((TextBlock)Field("SelectedModelSummary")).Text.Contains("Whisper"), "Browsing Qwen3-ASR does not change the selected Whisper model");
                         ((TabControl)Field("Pages")).SelectedIndex = 1;
                         ((RadioButton)Field("SettingsAudioNav")).IsChecked = true;
                         window.UpdateLayout(); ((ScrollViewer)Field("SettingsScroll")).ScrollToVerticalOffset(0); await Task.Delay(30);

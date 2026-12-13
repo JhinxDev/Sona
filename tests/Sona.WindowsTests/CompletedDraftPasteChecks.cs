@@ -30,7 +30,7 @@ internal static class CompletedDraftPasteChecks
         Check(result.Inserted && transport.Pastes == 1 && transport.Enters == 1 && transport.Restores == 1 && transport.Payload == longDraft, "Long multiline draft pastes exactly once, confirms full text, sends one Enter and restores clipboard");
         transport = new() { UnsupportedReadback = true }; insertion.PasteTransportForTests = transport;
         result = await insertion.PasteAsync(target, "hello", true);
-        Check(result.Inserted && transport.Pastes == 1 && transport.Enters == 0, "No accessibility readback means paste only, never send");
+        Check(result.Inserted && transport.Pastes == 1 && transport.Enters == 1 && !insertion.LastPasteConfirmed && insertion.LastSubmissionAccepted, "Verified same-field unreadable composer sends once after settle while reporting unconfirmed readback");
         transport = new() { StaleValue = true, DocumentBefore = "before", DocumentAfter = "beforehello" };
         insertion.PasteTransportForTests = transport;
         result = await insertion.PasteAsync(target, "hello", true);
@@ -115,9 +115,12 @@ internal static class CompletedDraftPasteChecks
         transport = new(); transport.BeforePasteRead = () => transport.Sequence++; insertion.PasteTransportForTests = transport;
         result = await insertion.PasteAsync(target, "hello", true);
         Check(!result.Inserted && transport.Payload == "" && transport.Restores == 0, "Copy during destination readback is preserved before any Sona clipboard write");
-        transport=new(){UnsupportedReadback=true};insertion.PasteTransportForTests=transport;
-        await insertion.PasteAsync(target,"finished draft",true,keepOnFailure:true);
-        Check(transport.Enters==0 && transport.Restores==1 && !insertion.LastDraftOnClipboard,"Unconfirmed paste restores prior clipboard instead of replacing it with a speculative recovery copy");
+        transport = new() { UnsupportedReadback = true }; insertion.PasteTransportForTests = transport;
+        await insertion.PasteAsync(target, "finished draft", true, keepOnFailure: true);
+        Check(transport.Enters == 1 && transport.Restores == 1 && !insertion.LastDraftOnClipboard, "Unreadable same-field paste sends and restores prior clipboard cleanly");
+        transport = new() { Partial = true }; insertion.PasteTransportForTests = transport;
+        await insertion.PasteAsync(target, "finished draft", true, keepOnFailure: true);
+        Check(transport.Enters == 0 && transport.Restores == 1 && !insertion.LastDraftOnClipboard, "Unconfirmed partial paste restores prior clipboard instead of replacing it with a speculative recovery copy");
         transport = new(); transport.AfterPaste = () => modifiers = true; insertion.PasteTransportForTests = transport;
         await insertion.PasteAsync(target, "pasted but not sent", true, keepOnFailure: true);
         Check(insertion.LastPasteConfirmed && transport.Enters == 0 && transport.Restores == 1 && !insertion.LastDraftOnClipboard,
@@ -151,15 +154,18 @@ internal static class CompletedDraftPasteChecks
         await insertion.PasteAsync(target, "complete draft", false);
         Check(transport.Restores == 1 && transport.RestoreAttempts == 2 && !insertion.LastClipboardRestorationFailed,
             "Partial restoration retries only with its new owned sequence");
-        transport=new(){Sequence=2,UnsupportedReadback=true};insertion.PasteTransportForTests=transport;
+        transport=new(){Sequence=2,Partial=true};insertion.PasteTransportForTests=transport;
         await insertion.PasteAsync(target,"finished draft",true,keepOnFailure:true,recoverySequence:1);
-        Check(transport.Enters==0 && transport.Restores==1 && !insertion.LastDraftOnClipboard,"A newer copy before paste is restored instead of retained over by recovery");
+        Check(transport.Enters==0 && transport.Restores==1 && !insertion.LastDraftOnClipboard,"A newer copy before unconfirmed paste is restored instead of retained over by recovery");
         transport=new();insertion.PasteTransportForTests=transport;
         await insertion.PasteAsync(target,"finished draft",false,requestSubmission:()=>true);
         Check(transport.Enters==1 && transport.Pastes==1,"Enter arriving during complete-paste verification sends once after proof");
         transport=new(){UnsupportedReadback=true};insertion.PasteTransportForTests=transport;
         await insertion.PasteAsync(target,"finished draft",false,requestSubmission:()=>true);
-        Check(transport.Enters==0,"Late queued Enter still cannot send without full draft readback");
+        Check(transport.Enters==1,"Late queued Enter sends on verified same-field unreadable composer");
+        transport=new(){Partial=true};insertion.PasteTransportForTests=transport;
+        await insertion.PasteAsync(target,"finished draft",false,requestSubmission:()=>true);
+        Check(transport.Enters==0,"Late queued Enter still cannot send on partial or unconfirmed readback");
         transport = new() { MaterializeOnCapture = true }; insertion.PasteTransportForTests = transport;
         await insertion.PasteAsync(target, "delayed rendered copy", false);
         Check(transport.Pastes == 1 && transport.Restores == 1 && insertion.LastClipboardStatus == "Restored",
@@ -219,6 +225,26 @@ internal static class CompletedDraftPasteChecks
         var packets = Insertion.UnicodePacketsForTests(packetText);
         Check(packets.Length == packetText.Length * 2 && packets.Select((packet, index) => packet.Key == 0 && packet.Scan == packetText[index / 2] && packet.Flags == (index % 2 == 0 ? 4u : 6u)).All(value => value),
             "Unicode fallback constructs one exact UTF-16 down/up batch with no virtual navigation or Enter keys");
+        current = target with { FocusEpoch = 99 };
+        transport = new() { UnsupportedReadback = true }; insertion.PasteTransportForTests = transport;
+        result = await insertion.PasteAsync(target, "focus epoch guard", true);
+        Check(!result.Inserted && transport.Pastes == 0 && transport.Enters == 0, "Pre-paste focus epoch drift withholds paste even on same runtime identity");
+        current = target;
+        transport = new() { UnsupportedReadback = true, OnDelay = ms => { if (ms == 180) current = target with { FocusEpoch = 100 }; } };
+        insertion.PasteTransportForTests = transport;
+        await insertion.PasteAsync(target, "epoch during settle", true);
+        Check(transport.Pastes == 1 && transport.Enters == 0, "Focus epoch change during unreadable settle withholds Enter");
+        current = target;
+        transport = new() { UnsupportedReadback = true, OnDelay = ms => { if (ms == 180) modifiers = true; } };
+        insertion.PasteTransportForTests = transport;
+        await insertion.PasteAsync(target, "held mod during settle", true);
+        Check(transport.Pastes == 1 && transport.Enters == 0, "Modifier held during unreadable settle still withholds Enter");
+        modifiers = false;
+        transport = new() { UnsupportedReadback = true, OnDelay = ms => { if (ms == 180) current = target with { RuntimeId = [99] }; } };
+        insertion.PasteTransportForTests = transport;
+        await insertion.PasteAsync(target, "different field during settle", true);
+        Check(transport.Pastes == 1 && transport.Enters == 0, "Moving to a different field during unreadable settle withholds Enter");
+        current = target;
         return count;
     }
     private sealed class FakePaste : ICompletedDraftTransport

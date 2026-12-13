@@ -41,10 +41,10 @@ internal static class EnterDeliveryFixture
                         ((FrameworkElement)window.OverlayForTests.FindName("NoticeDisplay")).Visibility == Visibility.Visible &&
                         ((System.Windows.Controls.TextBlock)window.OverlayForTests.FindName("NoticeTitle")).Text == title;
                     var pcm=new byte[64000];for(var i=1;i<pcm.Length;i+=2)pcm[i]=8;
-                    foreach(var change in new[]{"epoch","field","unavailable","departure-return","between-hook-and-ui","unconfirmed-no-backup","valid","pasted-send-held","pasted-focus-changed","unicode-valid","unicode-zero","unicode-partial","unicode-unconfirmed","unicode-send-held"}){
+                    foreach(var change in new[]{"epoch","field","unavailable","departure-return","between-hook-and-ui","unreadable-composer","unconfirmed-no-backup","valid","pasted-send-held","pasted-focus-changed","unicode-valid","unicode-zero","unicode-partial","unicode-unconfirmed","unicode-send-held"}){
                         current=original;foreground=(original.Window,original.OwnerProcessId);copied="";input=new Capture();
-                        settings.CopyOnInsertionFailure = change != "unconfirmed-no-backup";
-                        var paste=new FakeDelivery{CaptureFails=change.StartsWith("unicode-"), UnicodeResult=change=="unicode-zero"?0u:change=="unicode-partial"?2u:null, HoldAfterPaste=change is "pasted-send-held" or "unicode-send-held", Unreadable=change is "unconfirmed-no-backup" or "unicode-unconfirmed"};insertion.PasteTransportForTests=paste;window.ClipboardSequenceForTests=()=>paste.Sequence;
+                        settings.CopyOnInsertionFailure = change is not ("unconfirmed-no-backup" or "unreadable-composer");
+                        var paste=new FakeDelivery{CaptureFails=change.StartsWith("unicode-"), UnicodeResult=change=="unicode-zero"?0u:change=="unicode-partial"?2u:null, HoldAfterPaste=change is "pasted-send-held" or "unicode-send-held", Unreadable=change is "unreadable-composer" or "unicode-unconfirmed", Partial=change=="unconfirmed-no-backup"};insertion.PasteTransportForTests=paste;window.ClipboardSequenceForTests=()=>paste.Sequence;
                         if(change=="pasted-focus-changed")paste.AfterPastedRead=()=>{current=original with{FocusEpoch=1};context.Observe(new ActiveApplication(original.Window,original.OwnerProcessId,"Original",1));};
                         var recognition=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
                         window.RecognitionForTests=(_,token)=>recognition.Task.WaitAsync(token);
@@ -92,9 +92,13 @@ internal static class EnterDeliveryFixture
                             Check(paste.Clipboard == "fixture prior clipboard", "A completed paste preserves the previous clipboard even if Enter is withheld");
                             Check(((System.Windows.Controls.TextBlock)window.OverlayForTests.FindName("CapsuleLabel")).Text=="Draft pasted"&& !((System.Windows.Controls.TextBlock)window.FindName("StatusDetail")).Text.Contains("Ctrl+V")&& !((System.Windows.Controls.TextBlock)window.OverlayForTests.FindName("CapsuleHint")).Text.Contains("Ctrl+V"),"Confirmed pasted draft never tells the owner to paste it a second time");
                         }
+                        else if(change=="unreadable-composer")
+                        {
+                            Check(paste.Pastes==1&&paste.Enters==1&&paste.Clipboard=="fixture prior clipboard"&&window.SessionForTests==SessionState.Inserted,"Verified same-field unreadable composer sends once and restores prior clipboard");
+                        }
                         else if(change=="unconfirmed-no-backup")
                         {
-                            Check(paste.Pastes==1&&paste.Enters==0&&ShowsNotice("Check the draft"),"Unconfirmed paste warns even when clipboard recovery is off");
+                            Check(paste.Pastes==1&&paste.Enters==0&&ShowsNotice("Check the draft"),"Unconfirmed partial paste warns even when clipboard recovery is off");
                             Check(paste.Clipboard=="fixture prior clipboard","A warning does not require leaving the draft on the clipboard");
                         }
                         else if(change=="valid")
@@ -269,7 +273,8 @@ internal static class EnterDeliveryFixture
         public uint Unicode(string text){Unicodes++;Payload=text;return UnicodeResult??(uint)(text.Length*2);}
         public bool Paste(){Pastes++;return true;}public bool Enter(){Enters++;return true;}public bool HoldAfterPaste{get;set;}public bool EnterHeld=>HoldAfterPaste&&(Pastes>0||Unicodes>0);
         public bool Unreadable{get;set;}
-        public Action? AfterPastedRead{get;set;}public string? ReadText(DraftTarget target){if(Pastes>0)AfterPastedRead?.Invoke();return Unreadable?null:Pastes>0||Unicodes>0?Payload:"";}public Task Delay(int milliseconds)=>Task.CompletedTask;
+        public bool Partial{get;set;}
+        public Action? AfterPastedRead{get;set;}public string? ReadText(DraftTarget target){if(Pastes>0)AfterPastedRead?.Invoke();return Unreadable?null:Pastes>0||Unicodes>0?(Partial?Payload[..Math.Min(4,Payload.Length)]:Payload):"";}public Task Delay(int milliseconds)=>Task.CompletedTask;
     }
     private sealed class Capture:IWaveIn{
         public bool Started,Disposed;public WaveFormat WaveFormat{get;set;}=new(16000,16,1);public event EventHandler<WaveInEventArgs>? DataAvailable;public event EventHandler<StoppedEventArgs>? RecordingStopped;

@@ -361,15 +361,19 @@ public partial class MainWindow
     private void ChooseFile_Click(object sender, RoutedEventArgs e)
     {
         if (SettingsBusy) { FileResult.Text = "Finish or cancel the current dictation first."; return; }
-        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Transcribe a WAV file", Filter = "WAV audio (*.wav)|*.wav", Multiselect = false };
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Transcribe an audio file",
+            Filter = "Audio files (*.wav;*.mp3;*.m4a;*.flac;*.wma;*.aac;*.mp4)|*.wav;*.mp3;*.m4a;*.flac;*.wma;*.aac;*.mp4|WAV audio (*.wav)|*.wav|All files (*.*)|*.*",
+            Multiselect = false
+        };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            if (new FileInfo(dialog.FileName).Length > 4_000_000) throw new IOException("Choose a WAV file up to 2 minutes (4 MB).");
-            using var wav = new NAudio.Wave.WaveFileReader(dialog.FileName);
-            if (wav.WaveFormat.Encoding != NAudio.Wave.WaveFormatEncoding.Pcm || wav.WaveFormat.SampleRate != 16000 || wav.WaveFormat.BitsPerSample != 16 || wav.WaveFormat.Channels != 1 || wav.TotalTime > TimeSpan.FromMinutes(2)) throw new IOException("Use a 16 kHz, 16-bit mono PCM WAV, up to 2 minutes.");
+            _ = Sona.App.Audio.AudioFileDecoder.DecodeTo16kMonoWav(dialog.FileName);
             Pages.SelectedIndex = 0; operation = ReplayAsync(dialog.FileName);
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or FormatException) { FileResult.Text = ex.Message; }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or FormatException or NAudio.MmException or System.Runtime.InteropServices.COMException)
+        { FileResult.Text = ex.Message; }
     }
 }

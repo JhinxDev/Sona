@@ -36,6 +36,7 @@ jobs:
         shell: pwsh
         run: |
           $projects = @(
+            'src/Sona.SpeechWorker/Sona.SpeechWorker.csproj',
             'src/Sona.App/Sona.App.csproj',
             'src/Sona.Agent/Sona.Agent.csproj',
             'tests/Sona.Tests/Sona.Tests.csproj',

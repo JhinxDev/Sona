@@ -373,6 +373,22 @@ public partial class MainWindow : Window
                 catch (COMException) { clipboardDetail += " Clipboard is busy; use Copy draft to retry."; }
             }
             activeApplication?.Refresh();
+            if (!retainOnly && (preferences.AutoInsert || submitOnComplete) && target == null && !destinationContext.WindowDeparted &&
+                liveDraft?.ManuallyEdited != true && insertion.IsRecordingWindowForeground(recordingWindow) &&
+                recordingCapture is { ControlTypeId: 50033, Status: TargetCaptureStatus.UnsupportedControl or TargetCaptureStatus.FocusChanged })
+            {
+                var lateCapture = ReadDestinationCapture();
+                if (lateCapture.Target is { } lateTarget && lateCapture.Status == TargetCaptureStatus.Ready &&
+                    recordingWindow != null && lateTarget.Window == recordingWindow.Window &&
+                    lateTarget.OwnerProcessId == recordingWindow.OwnerProcessId &&
+                    lateCapture.FocusEpochAfter == recordingCapture.FocusEpochAfter)
+                {
+                    target = lateTarget;
+                    recordingCapture = lateCapture;
+                    destinationContext.Begin(target, Insertion.AppName(target),
+                        activeApplication?.Current?.Window == target.Window && activeApplication.Current.ProcessId == target.OwnerProcessId ? activeApplication.Current.Icon : null);
+                }
+            }
             if (!retainOnly && (preferences.AutoInsert || submitOnComplete) && target != null && !destinationContext.DestinationChanged && liveDraft?.ManuallyEdited != true)
             {
                 overlay.Update("Preparing your draft", submitOnComplete ? "Insert, then Enter in the captured composer" : "Inserting the complete draft");
@@ -461,7 +477,8 @@ public partial class MainWindow : Window
         {
             escape.Arm(true);
             Status.Text = "Testing local transcription";
-            var raw = await transcriber.RunAsync(await File.ReadAllBytesAsync(path), preferences, cancellation.Token);
+            var audio = await Task.Run(() => AudioFileDecoder.DecodeTo16kMonoWav(path), cancellation.Token);
+            var raw = await transcriber.RunAsync(audio, preferences, cancellation.Token);
             var polished = await PolishAsync(raw, cancellation.Token, "Sona");
             cancellation.Token.ThrowIfCancellationRequested();
             if (session != current || current.State == SessionState.Cancelled) return;
@@ -474,7 +491,7 @@ public partial class MainWindow : Window
             }
         }
         catch (OperationCanceledException) { session.Cancel(); Status.Text = "Cancelled"; StatusDetail.Text = "Nothing was inserted."; }
-        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { ReportError(ex.Message); }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidOperationException or NAudio.MmException or InvalidDataException) { ReportError(ex.Message); }
         finally { processing = false; escape.Arm(false); RefreshSettingsActions(); }
     }
     private void Cancel()
@@ -517,6 +534,7 @@ public partial class MainWindow : Window
         var hasDifferentOriginal = !string.IsNullOrEmpty(Original?.Text) && !string.Equals(Original.Text, Draft?.Text, StringComparison.Ordinal);
         if (CopyButton != null) CopyButton.IsEnabled = hasDraft;
         if (OriginalButton != null) OriginalButton.IsEnabled = hasDifferentOriginal;
+        if (RePolishButton != null) RePolishButton.IsEnabled = !SettingsBusy && hasAnyText;
         if (ClearDraftButton != null) ClearDraftButton.IsEnabled = hasAnyText;
     }
     private void Render(DictationSession current) { reviewBaseline = CleanedSuggestion.Text.Length > 0 ? CleanedSuggestion.Text : current.Draft; CorrectionSuggestions.ItemsSource = null; rendering = true; Original.Text = current.Original; Draft.Text = current.Draft; rendering = false; UpdateDraftButtons(); UpdateDraftStats(); }
@@ -560,6 +578,7 @@ public partial class MainWindow : Window
             preferences.LiveTranscription = next.LiveTranscription; preferences.AutoInsert = next.AutoInsert; preferences.CopyToClipboard = next.CopyToClipboard; preferences.CopyOnInsertionFailure = next.CopyOnInsertionFailure; preferences.CheckForUpdates = next.CheckForUpdates; preferences.CloseToTray = next.CloseToTray; preferences.Startup = next.Startup;
             preferences.ShortcutMode = next.ShortcutMode; preferences.KeepHistory = next.KeepHistory; preferences.Theme = next.Theme; preferences.RecordingDisplay = next.RecordingDisplay; preferences.ModelIdleMinutes = next.ModelIdleMinutes;
             preferences.CleanupEnabled = next.CleanupEnabled; preferences.CleanupMode = next.CleanupMode; preferences.CleanupTone = next.CleanupTone; preferences.CleanupEngine = next.CleanupEngine; preferences.CleanupIdleMinutes = next.CleanupIdleMinutes;
+            preferences.CleanupModel = next.CleanupModel; preferences.CleanupInstructions = next.CleanupInstructions;
             preferences.AppModes = next.AppModes; preferences.OnboardingDismissed = next.OnboardingDismissed;
             ResetAppModes();
             ThemeManager.Apply(preferences.Theme); overlay.SetDisplay(preferences.RecordingDisplay);
@@ -639,7 +658,7 @@ public partial class MainWindow : Window
         try { await DrainForQuitAsync(modelDownloadOperation); }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or System.Net.Http.HttpRequestException) { }
         catch (TimeoutException) { ShowCleanupFailure("Waiting for model download cleanup", "Try Quit again shortly."); return; }
-        try { await modelStore.RetryCleanupAsync(); await ParakeetAssets.RetryCleanupAsync().WaitAsync(TimeSpan.FromSeconds(7)); }
+        try { await modelStore.RetryCleanupAsync(); await ParakeetAssets.RetryCleanupAsync().WaitAsync(TimeSpan.FromSeconds(7)); await TranscribeAssets.RetryCleanupAsync().WaitAsync(TimeSpan.FromSeconds(7)); }
         catch (IOException) { ShowCleanupFailure("Partial model download needs cleanup", "A model file is still locked. Try Quit again shortly."); return; }
         catch (TimeoutException) { ShowCleanupFailure("Parakeet setup needs cleanup", "Try Quit again after the runtime files finish releasing."); return; }
         if (agentServer != null)

@@ -28,11 +28,11 @@ public partial class MainWindow
         RefreshResidentStatusIfReady();
         ModelCards.Children.Clear(); modelStateLabels.Clear();
         var selectedModel = ModelCatalog.Get(Transcriber.SelectedModel(preferences));
-        var activeFamily = selectedModel.IsParakeet ? "Parakeet" : "Whisper";
+        var activeFamily = ModelFamily(selectedModel);
         viewedModelFamily ??= activeFamily;
         SelectedModelSummary.Text = "Selected for next dictation: " + selectedModel.Name;
         ModelFamilies.Children.Clear();
-        foreach (var family in new[] { "Whisper", "Parakeet" })
+        foreach (var family in new[] { "Whisper", "Parakeet", "Qwen3-ASR" })
         {
             var label = new StackPanel { Orientation = Orientation.Horizontal };
             if (family == activeFamily)
@@ -48,7 +48,7 @@ public partial class MainWindow
             button.Click += (_, _) => { viewedModelFamily = family; RefreshModelCards(); ModelsScroll.ScrollToTop(); };
             ModelFamilies.Children.Add(button);
         }
-        foreach (var model in ModelCatalog.All.Where(x => (x.IsParakeet ? "Parakeet" : "Whisper") == viewedModelFamily))
+        foreach (var model in ModelCatalog.All.Where(x => ModelFamily(x) == viewedModelFamily))
         {
             var installed = modelStore.Present(model.Id);
             var active = Transcriber.SelectedModel(preferences) == model.Id;
@@ -84,7 +84,7 @@ public partial class MainWindow
                 AutomationProperties.SetAutomationId(badgeText, "ModelActive-" + model.Id); AutomationProperties.SetName(badgeText, model.Name + ", active for the next dictation"); nameLine.Children.Add(badge);
             }
             identity.Children.Add(nameLine);
-            var metadata = ModelText($"{model.Provider} · {model.Languages} · {(ModelCatalog.NeedsCuda(model.Id) ? "CUDA required" : "CPU / CUDA")}", 11, true); metadata.Margin = new Thickness(0, 4, 0, 0); identity.Children.Add(metadata);
+            var metadata = ModelText($"{model.Provider} · {model.Languages} · {(ModelCatalog.NeedsCuda(model.Id) ? "CUDA required" : model.IsTranscribeCpp ? "GPU recommended · CPU/Vulkan" : "CPU / CUDA")}", 11, true); metadata.Margin = new Thickness(0, 4, 0, 0); identity.Children.Add(metadata);
             var state = ModelText(ModelState(model, installed, active, loaded, downloading), 11, true); state.Margin = new Thickness(0, 3, 0, 0); identity.Children.Add(state); modelStateLabels[model.Id] = state;
             var details = new Expander { Header = "Details & measurements", Margin = new Thickness(0, 5, 0, 0) };
             var detailText = ModelText($"{model.Description}\n{model.ParametersMillions}M parameters · {model.Runtime} local runtime · {model.License}\n{model.Measurements}", 11, true); detailText.Margin = new Thickness(0, 6, 0, 0); details.Content = detailText;
@@ -100,6 +100,8 @@ public partial class MainWindow
         }
         RefreshOnboarding();
     }
+
+    private static string ModelFamily(LocalModel model) => model.IsTranscribeCpp ? "Qwen3-ASR" : model.IsParakeet ? "Parakeet" : "Whisper";
 
     private static string ModelState(LocalModel model, bool installed, bool active, bool loaded, bool downloading) => downloading
         ? $"Downloading {model.SizeLabel}"
@@ -171,17 +173,26 @@ public partial class MainWindow
             ModelResult.Text = $"Downloading {model.Name}: {downloadPercent}%";
             if (modelStateLabels.TryGetValue(id, out var label)) label.Text = $"Downloading · {downloadPercent}% of {model.SizeLabel}";
         });
-        try { await modelStore.RetryCleanupAsync(); await ParakeetAssets.RetryCleanupAsync(); await modelStore.InstallAsync(id, progress, modelDownloadCancellation.Token); await PrepareModelRuntimeAsync(id, modelDownloadCancellation.Token); downloadOutcome = "verified"; downloadPercent = 100; ModelResult.Text = "Download verified. Choose Use model to make it active."; }
+        try { await modelStore.RetryCleanupAsync(); await ParakeetAssets.RetryCleanupAsync(); await TranscribeAssets.RetryCleanupAsync(); await modelStore.InstallAsync(id, progress, modelDownloadCancellation.Token); await PrepareModelRuntimeAsync(id, modelDownloadCancellation.Token); downloadOutcome = "verified"; downloadPercent = 100; ModelResult.Text = "Download verified. Choose Use model to make it active."; }
         catch (OperationCanceledException) { downloadOutcome = "cancelled"; ModelResult.Text = "Download cancelled. Partial data was removed."; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Net.Http.HttpRequestException) { downloadOutcome = modelStore.CleanupPending || ParakeetAssets.CleanupPending ? "cleanup-pending" : "failed"; ModelResult.Text = "Download failed. Existing model files were preserved; check connectivity and disk space. Cancel / retry download releases partial files."; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Net.Http.HttpRequestException) { downloadOutcome = modelStore.CleanupPending || ParakeetAssets.CleanupPending || TranscribeAssets.CleanupPending ? "cleanup-pending" : "failed"; ModelResult.Text = "Download failed. Existing model files were preserved; check connectivity and disk space. Cancel / retry download releases partial files."; }
         finally { downloadingModel = null; RefreshModelCards(); RefreshSettingsActions(); }
     }
     private async Task PrepareModelRuntimeAsync(string id, CancellationToken token)
     {
-        if (!ModelCatalog.Get(id).IsParakeet) return;
-        var cuda = Transcriber.PreferParakeetCuda(preferences);
-        var progress = new Progress<int>(percent => { downloadPercent = percent; ModelResult.Text = $"Setting up Parakeet {(cuda ? "GPU" : "CPU")} runtime: {percent}%"; });
-        await ParakeetAssets.RetryCleanupAsync(); await ParakeetAssets.InstallAsync(cuda, progress, token);
+        var model = ModelCatalog.Get(id);
+        if (model.IsParakeet)
+        {
+            var cuda = Transcriber.PreferParakeetCuda(preferences);
+            var progress = new Progress<int>(percent => { downloadPercent = percent; ModelResult.Text = $"Setting up Parakeet {(cuda ? "GPU" : "CPU")} runtime: {percent}%"; });
+            await ParakeetAssets.RetryCleanupAsync(); await ParakeetAssets.InstallAsync(cuda, progress, token);
+        }
+        else if (model.IsTranscribeCpp)
+        {
+            var cuda = Transcriber.PreferTranscribeCuda(preferences);
+            var progress = new Progress<int>(percent => { downloadPercent = percent; ModelResult.Text = $"Setting up Qwen3-ASR {(cuda ? "GPU" : "CPU")} runtime: {percent}%"; });
+            await TranscribeAssets.RetryCleanupAsync(); await TranscribeAssets.InstallAsync(cuda, progress, token);
+        }
     }
     private async void CancelDownload_Click(object sender, RoutedEventArgs e)
     {
@@ -189,7 +200,7 @@ public partial class MainWindow
         if (SettingsBusy) return;
         preferencesApplying = true;
         RefreshSettingsActions();
-        try { await modelStore.RetryCleanupAsync(); await ParakeetAssets.RetryCleanupAsync(); ModelResult.Text = "Partial download cleanup completed."; }
+        try { await modelStore.RetryCleanupAsync(); await ParakeetAssets.RetryCleanupAsync(); await TranscribeAssets.RetryCleanupAsync(); ModelResult.Text = "Partial download cleanup completed."; }
         catch (IOException) { ModelResult.Text = "A partial download is still locked. Try Cancel / retry download again shortly."; }
         finally { preferencesApplying = false; RefreshSettingsActions(); }
     }

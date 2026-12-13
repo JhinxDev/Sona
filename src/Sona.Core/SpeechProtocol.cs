@@ -1,13 +1,21 @@
 using System.Text.Json;
 namespace Sona.Core;
 
-// Local speech workers share a bounded text reply. Parakeet readiness and
-// authenticated inventory must identify the requested device and pinned model.
+// Local speech workers share a bounded text reply. NeMo-Speech and Transcribe
+// readiness and inventory must identify the requested device and pinned model.
 public static class SpeechProtocol
 {
     public const int MaximumBytes = 1024 * 1024;
-    public const string ParakeetVersion = "0.2.0";
+    public const string ParakeetVersion = "0.3.1";
     public const string ParakeetNativeId = "parakeet-tdt-0.6b-v3.oss-align.q8_0";
+    public const string NemotronNativeId = "nemotron-3.5-asr-streaming-0.6b.q8_0";
+    public const string TranscribeWorkerVersion = "0.6.0";
+
+    public static string ExpectedNemoId(string catalogModelId) => catalogModelId switch
+    {
+        "nemotron-3.5-asr" => NemotronNativeId,
+        _ => ParakeetNativeId
+    };
     private static JsonDocument Parse(byte[] bytes)
     {
         if (bytes.Length > MaximumBytes) throw new IOException("Local speech response exceeded its limit.");
@@ -32,12 +40,31 @@ public static class SpeechProtocol
         var matches = cuda ? string.Equals(target, "CUDA0", StringComparison.OrdinalIgnoreCase) || string.Equals(target, "cuda:0", StringComparison.OrdinalIgnoreCase) : string.Equals(target, "cpu", StringComparison.OrdinalIgnoreCase);
         return matches && caps.EnumerateArray().Any(c => c.ValueKind == JsonValueKind.String && c.GetString() == "asr");
     }
-    public static bool ParakeetIdentity(byte[] versionBytes, byte[] inventoryBytes)
+    public static bool ParakeetIdentity(byte[] versionBytes, byte[] inventoryBytes) =>
+        ParakeetIdentity(versionBytes, inventoryBytes, "parakeet-v3");
+
+    public static bool ParakeetIdentity(byte[] versionBytes, byte[] inventoryBytes, string expectedCatalogModelId)
     {
+        var expectedId = ExpectedNemoId(expectedCatalogModelId);
         using var version = Parse(versionBytes); using var inventory = Parse(inventoryBytes);
         return version.RootElement.ValueKind == JsonValueKind.Object && version.RootElement.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String && v.GetString() == ParakeetVersion &&
             inventory.RootElement.ValueKind == JsonValueKind.Object && inventory.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array && data.EnumerateArray().Any(m =>
-                m.ValueKind == JsonValueKind.Object && m.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && id.GetString() == ParakeetNativeId &&
+                m.ValueKind == JsonValueKind.Object && m.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && id.GetString() == expectedId &&
                 m.TryGetProperty("capability", out var capability) && capability.ValueKind == JsonValueKind.String && capability.GetString() == "transcription");
+    }
+
+    public static bool TranscribeWorkerReady(byte[] readyBytes, string expectedModelId, bool requireCuda)
+    {
+        using var json = Parse(readyBytes);
+        var root = json.RootElement;
+        if (root.ValueKind != JsonValueKind.Object) return false;
+        if (!root.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.String || status.GetString() != "ready") return false;
+        if (!root.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.String || version.GetString() != TranscribeWorkerVersion) return false;
+        if (!root.TryGetProperty("model_id", out var modelId) || modelId.ValueKind != JsonValueKind.String || modelId.GetString() != expectedModelId) return false;
+        if (!root.TryGetProperty("backend", out var backend) || backend.ValueKind != JsonValueKind.String) return false;
+        var b = backend.GetString() ?? "";
+        return requireCuda
+            ? b.StartsWith("cuda", StringComparison.OrdinalIgnoreCase)
+            : b.StartsWith("cpu", StringComparison.OrdinalIgnoreCase) || b.StartsWith("vulkan", StringComparison.OrdinalIgnoreCase);
     }
 }

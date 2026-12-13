@@ -32,7 +32,15 @@ internal static class TargetCaptureReadiness
             current = capture();
             CheckAdmission();
             current = current with { InitialStatus = first.Status, CaptureAttempts = attempt };
-            if (!SameScope(scope, current)) return RejectChanged(current);
+            if (!SameScope(scope, current))
+            {
+                if (SameSettlingPane(scope, current))
+                {
+                    scope = current with { FocusEpochBefore = current.FocusEpochAfter };
+                    continue;
+                }
+                return RejectChanged(current);
+            }
             if (current.Target != null && current.Status == TargetCaptureStatus.Ready)
                 return CoherentTarget(current) ? current : RejectChanged(current);
             if (!EligiblePane(current)) return current;
@@ -61,6 +69,13 @@ internal static class TargetCaptureReadiness
         current.Stable && current.FieldInForegroundWindow == true &&
         current.ForegroundWindow == first.ForegroundWindow && current.WindowProcessId == first.WindowProcessId &&
         current.FocusEpochBefore == first.FocusEpochBefore && current.FocusEpochAfter == first.FocusEpochBefore;
+
+    private static bool SameSettlingPane(TargetCaptureResult scope, TargetCaptureResult current) =>
+        current.WindowStable && current.FieldInForegroundWindow == true &&
+        current.ForegroundWindow == scope.ForegroundWindow && current.WindowProcessId == scope.WindowProcessId &&
+        current.FocusEpochBefore >= scope.FocusEpochBefore && current.FocusEpochAfter >= current.FocusEpochBefore &&
+        current.ControlTypeId == 50033 && current.ReadOnly != true && current.Password == false && current.Enabled == true &&
+        current.Status == TargetCaptureStatus.FocusChanged && !string.IsNullOrEmpty(current.RuntimeIdentityHash);
 
     private static bool CoherentTarget(TargetCaptureResult result) => result.Target is { } target &&
         target.Window.ToInt64() == result.ForegroundWindow && target.OwnerProcessId == result.WindowProcessId &&

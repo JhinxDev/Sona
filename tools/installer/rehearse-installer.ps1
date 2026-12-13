@@ -43,6 +43,7 @@ try {
 
     Check (Test-Path -LiteralPath $exe) 'Sona.exe is installed'
     Check (Test-Path -LiteralPath $agent) 'The sona-agent CLI is installed beside the app'
+    Check (Test-Path -LiteralPath (Join-Path $InstallDir 'Sona.SpeechWorker.exe')) 'Sona.SpeechWorker is installed beside the app'
     Check (Test-Path -LiteralPath (Join-Path $InstallDir 'THIRD-PARTY-NOTICES.md')) 'Third-party notices are installed'
     Check (Test-Path -LiteralPath (Join-Path $InstallDir 'licenses\whisper.cpp.txt')) 'Upstream licenses are installed'
 

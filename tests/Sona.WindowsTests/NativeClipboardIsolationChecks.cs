@@ -335,7 +335,7 @@ internal static class NativeClipboardIsolationChecks
                 insertion.PasteTransportForTests = transport;
                 var result = insertion.PasteAsync(target, "Synthetic full completed draft", true).GetAwaiter().GetResult();
                 Check(result.Inserted && transport.Pastes == 1 && transport.Field == "Synthetic full completed draft", "Full PasteAsync failed with real WPF/Win32 clipboard: " + insertion.LastClipboardStatus); checks++;
-                Check(transport.Enters == (unavailableReadback ? 0 : 1) && insertion.LastPasteConfirmed == !unavailableReadback, "Full PasteAsync send/readback guard differs."); checks++;
+                Check(transport.Enters == 1 && insertion.LastPasteConfirmed == !unavailableReadback, "Full PasteAsync send/readback guard differs."); checks++;
                 Check(insertion.LastClipboardStatus == "Restored" && !insertion.LastDraftOnClipboard && System.Windows.Clipboard.GetText() == "Synthetic copy before completed paste", "Full PasteAsync did not restore the original WPF copy."); checks++;
             }
             assertBoundary();

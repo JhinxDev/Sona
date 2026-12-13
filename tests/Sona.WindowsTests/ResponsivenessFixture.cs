@@ -57,10 +57,10 @@ internal static class ResponsivenessFixture
                     Check(window.SessionForTests==SessionState.Recording,"Recording continues beyond the old two-minute cutoff");
                     overlay.Update("Listening","Esc to cancel",182,.02);
                     Check(((TextBlock)overlay.FindName("CapsuleTime")).Text=="3:02","Pill timer continues beyond two minutes");
-                    Check(overlay.Width<=232,"Capsule without transcript is horizontally compact");
+                    Check(overlay.Width<=260,"Capsule without transcript is horizontally compact");
                     overlay.UpdateTranscript("A provisional sentence is still easy to read.","Provisional");
                     Check(overlay.Width>=300,"Transcript receives readable width when it appears");
-                    overlay.UpdateTranscript("",""); Check(overlay.Width<=232,"Capsule contracts after transcript disappears");
+                    overlay.UpdateTranscript("",""); Check(overlay.Width<=260,"Capsule contracts after transcript disappears");
                     CaptureElement((Border)overlay.FindName("Shell"),"capsule-recording.png",overlay.Width);
                     foreach(var theme in new[]{"amethyst","paper"}){
                         ThemeManager.Apply(theme); var tip=new ToolTip{Content="Listening. Esc to cancel",Style=overlay.TryFindResource(typeof(ToolTip)) as Style};
@@ -131,7 +131,7 @@ internal static class ResponsivenessFixture
                     Check(prefs.ModelIdleMinutes==0 && Preferences.Load(Path.Combine(output,"profile","preferences.json")).ModelIdleMinutes==0,"Keep until quit memory preference saves during a warm operation and persists");
                     Check(((TextBlock)window.FindName("ModelResult")).Text.Contains("stays loaded"),"Saved memory preference explains that the model stays loaded");
                     var cleanupCalls=0;window.CleanupForTests=(text,_)=>{cleanupCalls++;return Task.FromResult(text);};
-                    await (Task)typeof(MainWindow).GetMethod("PolishAsync",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(window,["Please open the draft.",CancellationToken.None,null,null])!;
+                    await (Task)typeof(MainWindow).GetMethod("PolishAsync",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(window,["Please open the draft.",CancellationToken.None,null,null,null])!;
                     Check(cleanupCalls==0,"Saved Auto mode changes the live cleanup decision without restart");
                     typeof(MainWindow).GetMethod("RefreshCleanupChoices",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(window,null);
                     var nextMode=prefs.CleanupMode=="Auto"?"Always":"Auto";

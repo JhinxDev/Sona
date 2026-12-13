@@ -445,6 +445,32 @@ try
 }
 finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
 CleanupModelChecks.Pure(Check);
+_ = ProcessElevation.IsCurrentProcessElevated();
+var audioRoot = Path.Combine(Path.GetTempPath(), "sona-audio-decode-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(audioRoot);
+try
+{
+    var stereoPath = Path.Combine(audioRoot, "stereo-44k.wav");
+    using (var writer = new WaveFileWriter(stereoPath, new WaveFormat(44100, 16, 2)))
+    {
+        var frame = new byte[44100 * 4 / 10];
+        writer.Write(frame, 0, frame.Length);
+    }
+    var decoded = AudioFileDecoder.DecodeTo16kMonoWav(stereoPath);
+    using (var reader = new WaveFileReader(new MemoryStream(decoded, false)))
+        Check(reader.WaveFormat.SampleRate == 16000 && reader.WaveFormat.Channels == 1 && reader.WaveFormat.BitsPerSample == 16,
+            "AudioFileDecoder resamples stereo 44.1 kHz WAV to 16 kHz mono PCM");
+    var tooLongPath = Path.Combine(audioRoot, "too-long.wav");
+    using (var writer = new WaveFileWriter(tooLongPath, new WaveFormat(8000, 16, 1)))
+    {
+        var oneSec = new byte[16000];
+        for (var s = 0; s < 301; s++) writer.Write(oneSec, 0, oneSec.Length);
+    }
+    var tooLongRejected = false;
+    try { AudioFileDecoder.DecodeTo16kMonoWav(tooLongPath); } catch (InvalidOperationException) { tooLongRejected = true; }
+    Check(tooLongRejected, "AudioFileDecoder rejects recordings exceeding 5 minutes");
+}
+finally { Directory.Delete(audioRoot, true); }
 var brandRoot = Path.Combine(Path.GetTempPath(), "sona-brand-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(brandRoot);
 try
 {

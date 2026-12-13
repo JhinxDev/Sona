@@ -2,75 +2,75 @@
   "EngineFiles": [
     {
       "Name": "bench.exe",
-      "SHA256": "0998ddcc20eabdb410b7c736f71b5908e6a0619360075976d886e621f6112ee6"
+      "SHA256": "3284053068cc4dd262451a3e26629417dc62881dd9fbfb09773404a24c016ece"
     },
     {
       "Name": "command.exe",
-      "SHA256": "069cb77343a6056472a2f38cfe0530d534ee252310336062c630d6f150ec263a"
+      "SHA256": "3284053068cc4dd262451a3e26629417dc62881dd9fbfb09773404a24c016ece"
     },
     {
       "Name": "ggml-base.dll",
-      "SHA256": "bede0d6b2d387236ecd2b5dd676d51c8984b5b6e0ae461a12174e9c01345c5f0"
+      "SHA256": "8d39c07aa87336605b9f635a620dca54717a05ee469a0a8360a98548c13f79f0"
     },
     {
       "Name": "ggml-cpu-alderlake.dll",
-      "SHA256": "d8f5c56ea490394eeae8b271650f2647aecd039a542d6df9e0140726e62a4603"
+      "SHA256": "ad8f82b0844638d32ae3430164253c2959c6ced3df91dfe537bf4a4659a78192"
     },
     {
       "Name": "ggml-cpu-cannonlake.dll",
-      "SHA256": "74127b40abd4f595d9db6af0fa313a02e18ff42fc228bfa05281e7c788dd4507"
+      "SHA256": "ee77279108cabd969f343d59e1b276cd4865e253fd9a95ff2964a3ffc8deb1e1"
     },
     {
       "Name": "ggml-cpu-cascadelake.dll",
-      "SHA256": "4b11c427b844eeac87529af9a8d94b35aad2024666beb2a35e59fe3077e4b81e"
+      "SHA256": "5fc36128c3fd4bdd9695a15a6fb107f0ddae8dfdfff5ebeb2c164cb86fab6c44"
     },
     {
       "Name": "ggml-cpu-haswell.dll",
-      "SHA256": "1306b1014c8118d27234d8ddc0e66ced1f8c8476bf85071595fd182ea9b7263b"
+      "SHA256": "4f73242546d21ac9d969d7f0b65b59425b6735f200a282217e4bcdb1241b7412"
     },
     {
       "Name": "ggml-cpu-icelake.dll",
-      "SHA256": "2b4dc4c66e7d8fe2807283816e9cf3b7f7d0556f59df34069871e37eab8aed40"
+      "SHA256": "0c81fb0c1eb667d16704db6769746452204765948e0acccf5a4ac0c24d48de87"
     },
     {
       "Name": "ggml-cpu-sandybridge.dll",
-      "SHA256": "04edbdebc01a1d421062a960881a4f34d520d99693999518243f332406444c6e"
+      "SHA256": "7359322839c10611644a5f4905ae2bf94727f0d75199f7952c0156bbc07428a4"
     },
     {
       "Name": "ggml-cpu-skylakex.dll",
-      "SHA256": "1774714cf93621406ff35344b54715619a83242ae3e331e44d98a3b35ce801be"
+      "SHA256": "1677c24c9dfc47e78af1a23151c39d7275198bc6195c6d3c6b303ab845527d48"
     },
     {
       "Name": "ggml-cpu-sse42.dll",
-      "SHA256": "f060318772c4c2dbac312bbfff6ea700b85dbc502bb38585a7186d06d549301a"
+      "SHA256": "12750ca1f363f89aac65897eec07e263f529fd4935d0ee12922663c7904b95e2"
     },
     {
       "Name": "ggml-cpu-x64.dll",
-      "SHA256": "4b4b05caba40d4309b5d710ef74c59ba190516b8489f27bdb1ba11ae33c6e9d3"
+      "SHA256": "c693e520294a5c4c664676d32a5adbd4dd4afc737abd7f722299833d46807ad1"
     },
     {
       "Name": "ggml.dll",
-      "SHA256": "31fe18616d872af9b6134b47a6dff8072ae4ecbe5df0273f4f8dc36766c9db8e"
+      "SHA256": "854b3c776bf7b5dfe12dc64206a81fece241582d49adff87346b934e1f006361"
     },
     {
       "Name": "llama.dll",
-      "SHA256": "74b7857b05951c0dff4c7baf796205433c84ee40c9bbb0bda3f182d4425ce339"
+      "SHA256": "17b4ba358feaf56560c89842ad8466af79bd34101e2e5e66d0dac069f4b648c2"
     },
     {
       "Name": "main.exe",
-      "SHA256": "ebf6211d1dbcbcf71a1222bcf1846b638540a32630e1d691b4114a272ba4c5db"
+      "SHA256": "3fa5ff8c822a68a5be60fdd6ae9870a9f4f6c49031710d09ee475db14484e29b"
     },
     {
       "Name": "parakeet-cli.exe",
-      "SHA256": "f7bdb50afd1c31a959eadf816a04878f8248c63973c027a64053346865091300"
+      "SHA256": "a03ee67848417c9ccd216a07cb475b0d7e01a1ca79759ecb45208ae595993194"
     },
     {
       "Name": "parakeet-quantize.exe",
-      "SHA256": "b2296d8f44a7bffc1068c806d741aa3e59def2de1a86d3f8d7c2ce4fc8750377"
+      "SHA256": "1ca08a65fc2ffc040db3f7ffbce4f2d2d37122b2511f4f6783d7fe4902bcdf98"
     },
     {
       "Name": "parakeet.dll",
-      "SHA256": "abe7399d64a67b1ebcb8d33becd07c67cbf186cb0d2bab34a4264feefdc337c4"
+      "SHA256": "b6eee996231ea539416e252b84504930231d3dcf7a86df5d89e1ed25b3fd4dfa"
     },
     {
       "Name": "SDL2.dll",
@@ -78,92 +78,91 @@
     },
     {
       "Name": "stream.exe",
-      "SHA256": "280f9f0f6015df40380fbde07f1b32614547a9122e61f7f49bb090ea72474f76"
+      "SHA256": "c5ff10a495b45b0ebf1a96a07a67d8e30b24044a77de007bfecae7b705b59488"
     },
     {
       "Name": "test-common-utf8.exe",
-      "SHA256": "f9b60cfec215988fe2af8b2967610d08f828f086ecf73a2932140f7a4c4f18f5"
+      "SHA256": "76aacddbe8b5c9ee205aa2f29204b54c023b6af91ac581e8164bb20f370fdfdf"
     },
     {
       "Name": "test-parakeet-full-diffusion.exe",
-      "SHA256": "8c4a36989dbf1a0313761aa13fa6a43ac1ce316425a18f9c4361c422891092c6"
+      "SHA256": "919f57512a3ee9038d1779c019d6fb0830a5132c810ce7249afba810b5d9060d"
     },
     {
       "Name": "test-parakeet-full-gb1.exe",
-      "SHA256": "0d96b6e2738e8437be2d209cf3b6b5fe9be9ddf1f70e627d587a0a54dcf97aa3"
+      "SHA256": "29bea0126b6fd9c5db6ad1bb103ecbee8e4f1195579cc68b254e2913e527e399"
     },
     {
       "Name": "test-parakeet-full-jfk.exe",
-      "SHA256": "bd5bad69933675a8e92a6f4a1ab9290ae25526ec9b6907a04ebb3f4801d963a8"
+      "SHA256": "0c858a6b03782d1caa03abe6f6d9e75ee08fb6b4b8f4ee341bcfdac5a715d64d"
     },
     {
       "Name": "test-parakeet.exe",
-      "SHA256": "633c1d7cbdbd75a06ea80e25b84d4fbe9e648a9f2e1e91cab5c26d99ce1e9a42"
+      "SHA256": "cef5e2623c94d83698217f72d4ecd44d02e659b1797e1fdb17c6d1b6b0632772"
     },
     {
       "Name": "test-vad-full.exe",
-      "SHA256": "f617a0f8cefe100a5db66ef0a81c517b211d454a2780bedd7b6dbfbd1a15eaea"
+      "SHA256": "5b68ae8b8bdb7d61a842516baf429442984df9403b56975a0c0f6afcfcd5a8e4"
     },
     {
       "Name": "test-vad.exe",
-      "SHA256": "1c8a5c758f21f5682d4fd1f67b1871ffbcc5b6adf784eb5507297073f40f3b7f"
+      "SHA256": "aa07d93b1d0ff3542e42b532ef67368b6071856fce6e0d22e1165dc40048f776"
     },
     {
       "Name": "test-whisper-buffer-loader.exe",
-      "SHA256": "53d2af0db387f7270fe4d969a41684313063ec91f422c4ff27963896cea9fdb5"
+      "SHA256": "c9b07e3f8980e45164284adafbe944e37cf97f3f4c489d08bba7128b3d083df7"
     },
     {
       "Name": "test-whisper-lang-detect-abort.exe",
-      "SHA256": "b306e8966a0783eb02a56f2a1cc6e602629930365a94b52e315ea379df744c8d"
+      "SHA256": "6bcb354e7bed1910f3a3e0090ca5fc8ff01a92c57f4a82e5a450a5b9823e3eec"
     },
     {
       "Name": "test-whisper-zero-samples.exe",
-      "SHA256": "00a7b343074d6c45cf5b69e598b6a62a0d7c44e4b54968074086b0c8846f6cb4"
+      "SHA256": "cf2ea123c3c54498b549a35e4fecb1f725e26f878942c7101c7cee8f73a8cc99"
     },
     {
       "Name": "wchess.exe",
-      "SHA256": "01b112d6ac968fa13d3df6500bd24e771f1bee29df15989d6cb72efaf946f630"
+      "SHA256": "c8a884c2f432a3273dc02c4227496c09fef1f2a18e96c4b035dc8387caa80621"
     },
     {
       "Name": "whisper-bench.exe",
-      "SHA256": "d1425cdd3d130af16f6bb57e56dfb7ca42071d7e7bd9373ad2190ff7b0fcda92"
+      "SHA256": "79aca284013001cdd4470cb6bbbadd7df463d83816d42c93e7c58a5f5dbb5c5b"
     },
     {
       "Name": "whisper-cli.exe",
-      "SHA256": "331dba46d6427105d2b802cdbc7eae916ea1c5abf9b0d3b5cfe460d8db8e4366"
+      "SHA256": "5d6dfed3346283b7deda6059540903c9fcffb438bdb9691dbbef8703215e74ab"
     },
     {
       "Name": "whisper-command.exe",
-      "SHA256": "b8ac7c869ab036843054ec280cc3e78f37e6c35234ee6e6cc8b5e63af8498709"
+      "SHA256": "25e4d80da0d1043bb42e9c550462014aa6dc64067fc72ac443e6d37b073726ee"
     },
     {
       "Name": "whisper-lsp.exe",
-      "SHA256": "2b31873e8937ad0b9a3be5455bf7ca84cf515fae13edfa3614d8867f3c06dac2"
+      "SHA256": "520dda4f7d78f55251af664925bcaadab8fb84c6687b2b7d539fffd8b9e4ae33"
     },
     {
       "Name": "whisper-quantize.exe",
-      "SHA256": "04cacf442510a5c540946a8629306c52631d9b46b44c9c78f2a076e39cfff3fc"
+      "SHA256": "415031bed695788f8b7c321753e42f5db280ca45946dd7aa37e09dfd51b418ef"
     },
     {
       "Name": "whisper-server.exe",
-      "SHA256": "a97456e747f28e7bb09c1dac35f40d94404c5ecffa74aaaaa7a3753ea6543121"
+      "SHA256": "214418f6705775f8a10fa21f9e4c76f1cd64b3446253cb4d6d9ce0d7c54e9292"
     },
     {
       "Name": "whisper-stream.exe",
-      "SHA256": "f1099fca8a6762702467c4df52f999d8788922918515cef91e01284d444876c7"
+      "SHA256": "4c870005844c79f6aead4cf99190e3352580efb231f816550fdfbfd30d5b6ca4"
     },
     {
       "Name": "whisper-talk-llama.exe",
-      "SHA256": "99fb5d291cfa385eea005fb4f313e5ee496f2c40d546079bac797e7523bc0117"
+      "SHA256": "3ab23ad3d9a641879b2b1a1be2f78c1be3cec10a261fccd0a8c92e671b751d3a"
     },
     {
       "Name": "whisper-vad-speech-segments.exe",
-      "SHA256": "012d801ff1b69b1c8bbd55659561b0e43258bc8dffae19cb6f236e5ccc52d089"
+      "SHA256": "8e7462518e4c4386ab593c13ea798ad8cbafe89b0198efc48219c33240592253"
     },
     {
       "Name": "whisper.dll",
-      "SHA256": "034396d75bb5720c1851674ff64a96192b58f6927b68d334ebd254ce6cad9674"
+      "SHA256": "9b97c86cc0980bf630c673916b2ab7a3f8f591bc8ed59361210d21d111b61e79"
     }
-  ],
-  "Release": "b5454"
+  ]
 }
