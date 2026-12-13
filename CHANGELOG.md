@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 - Qwen3-ASR worker readiness and vocabulary fix
+
+- **Qwen3-ASR worker handshake (`Sona.SpeechWorker` + `SpeechProtocol`)**:
+  - Fix `SpeechProtocol.TranscribeWorkerReady` to match `Sona.SpeechWorker`'s `/ready` JSON schema (`"ready": true` and `"model"`), resolving the startup polling timeout that stopped `qwen3-asr-1.7b` from finishing warmup.
+  - Fix `Sona.SpeechWorker` transcription form parsing to read both `vocabulary` and `prompt` multipart fields so custom Sona terms and vocabulary hints reach `transcribe.cpp`.
+
 ## 0.8.0 - new local models, harness-grade cleanup, overlay styles, and Electron delivery reliability
 
 - **New local ASR models and runtimes**:

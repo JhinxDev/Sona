@@ -34,6 +34,11 @@ internal static class SpeechProtocolChecks
         var nemoInventory=Bytes("{\"data\":[{\"id\":\""+SpeechProtocol.NemotronNativeId+"\",\"capability\":\"transcription\"}]}");
         check(SpeechProtocol.ParakeetIdentity(Bytes("{\"version\":\"0.3.1\"}"),nemoInventory,"nemotron-3.5-asr")&&!SpeechProtocol.ParakeetIdentity(Bytes("{\"version\":\"0.3.1\"}"),inventory,"nemotron-3.5-asr"),"Nemotron model identity requires its pinned native ID");
         check(!SpeechProtocol.ParakeetIdentity(Bytes("{\"version\":\"0.3.1\"}"),Bytes("{\"data\":[{\"id\":\"another-model\",\"capability\":\"transcription\"}]}")),"Parakeet readiness cannot silently serve a different loaded model");
-        check(SpeechProtocol.TranscribeWorkerReady(Bytes("{\"status\":\"ready\",\"version\":\"0.6.0\",\"model_id\":\"qwen3-asr-1.7b\",\"backend\":\"cuda\"}"), "qwen3-asr-1.7b", true) && !SpeechProtocol.TranscribeWorkerReady(Bytes("{\"status\":\"ready\",\"version\":\"0.6.0\",\"model_id\":\"qwen3-asr-1.7b\",\"backend\":\"cpu\"}"), "qwen3-asr-1.7b", true), "Transcribe worker readiness requires matching model ID, pinned version, and requested CUDA backend");
+        check(SpeechProtocol.TranscribeWorkerReady(Bytes("{\"ready\":true,\"device\":\"cuda:0\",\"backend\":\"CUDA0\",\"variant\":\"qwen3-asr-1.7b\",\"version\":\"0.6.0\",\"model\":\"qwen3-asr-1.7b\"}"), "qwen3-asr-1.7b", true) &&
+              !SpeechProtocol.TranscribeWorkerReady(Bytes("{\"ready\":false,\"device\":\"cuda:0\",\"backend\":\"CUDA0\",\"variant\":\"qwen3-asr-1.7b\",\"version\":\"0.6.0\",\"model\":\"qwen3-asr-1.7b\"}"), "qwen3-asr-1.7b", true) &&
+              !SpeechProtocol.TranscribeWorkerReady(Bytes("{\"ready\":true,\"device\":\"cuda:0\",\"backend\":\"CUDA0\",\"variant\":\"qwen3-asr-1.7b\",\"version\":\"0.6.0\",\"model\":\"other-model\"}"), "qwen3-asr-1.7b", true) &&
+              !SpeechProtocol.TranscribeWorkerReady(Bytes("{\"ready\":true,\"device\":\"cuda:0\",\"backend\":\"CUDA0\",\"variant\":\"qwen3-asr-1.7b\",\"version\":\"0.5.0\",\"model\":\"qwen3-asr-1.7b\"}"), "qwen3-asr-1.7b", true) &&
+              !SpeechProtocol.TranscribeWorkerReady(Bytes("{\"ready\":true,\"device\":\"cpu\",\"backend\":\"cpu\",\"variant\":\"qwen3-asr-1.7b\",\"version\":\"0.6.0\",\"model\":\"qwen3-asr-1.7b\"}"), "qwen3-asr-1.7b", true),
+              "Transcribe worker readiness matches the Sona.SpeechWorker /ready JSON contract and rejects mismatched state, version, model, or backend");
     }
 }

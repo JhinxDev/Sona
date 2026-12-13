@@ -58,9 +58,17 @@ public static class SpeechProtocol
         using var json = Parse(readyBytes);
         var root = json.RootElement;
         if (root.ValueKind != JsonValueKind.Object) return false;
-        if (!root.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.String || status.GetString() != "ready") return false;
+        var hasReadyFlag = root.TryGetProperty("ready", out var readyProp) && readyProp.ValueKind == JsonValueKind.True;
+        var hasReadyStatus = root.TryGetProperty("status", out var statusProp) && statusProp.ValueKind == JsonValueKind.String && statusProp.GetString() == "ready";
+        if (!hasReadyFlag && !hasReadyStatus) return false;
+        if (root.TryGetProperty("ready", out var explicitReady) && explicitReady.ValueKind == JsonValueKind.False) return false;
         if (!root.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.String || version.GetString() != TranscribeWorkerVersion) return false;
-        if (!root.TryGetProperty("model_id", out var modelId) || modelId.ValueKind != JsonValueKind.String || modelId.GetString() != expectedModelId) return false;
+        string? actualModel = null;
+        if (root.TryGetProperty("model", out var modelProp) && modelProp.ValueKind == JsonValueKind.String)
+            actualModel = modelProp.GetString();
+        else if (root.TryGetProperty("model_id", out var modelIdProp) && modelIdProp.ValueKind == JsonValueKind.String)
+            actualModel = modelIdProp.GetString();
+        if (actualModel != expectedModelId) return false;
         if (!root.TryGetProperty("backend", out var backend) || backend.ValueKind != JsonValueKind.String) return false;
         var b = backend.GetString() ?? "";
         return requireCuda
