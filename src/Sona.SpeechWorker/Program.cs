@@ -197,8 +197,9 @@ internal static class Program
 
                     pcm = DecodePcm16Mono16kWav(wav);
                     parts.Fields.TryGetValue("language", out var language);
+                    parts.Fields.TryGetValue("vocabulary", out var vocabulary);
                     parts.Fields.TryGetValue("prompt", out var prompt);
-                    var text = await RunTranscribeAsync(session, pcm, language, prompt, supportsVocab, supportsPrompt).ConfigureAwait(false);
+                    var text = await RunTranscribeAsync(session, pcm, language, vocabulary, prompt, supportsVocab, supportsPrompt).ConfigureAwait(false);
                     await WriteJsonAsync(ctx.Response, 200, new { text }).ConfigureAwait(false);
                 }
                 finally
@@ -220,7 +221,7 @@ internal static class Program
     }
 
     private static async Task<string> RunTranscribeAsync(
-        nint session, float[] pcm, string? language, string? prompt,
+        nint session, float[] pcm, string? language, string? vocabulary, string? prompt,
         bool supportsVocab, bool supportsPrompt)
     {
         await ComputeGate.WaitAsync().ConfigureAwait(false);
@@ -244,23 +245,27 @@ internal static class Program
                 runParams.Language = langPtr;
             }
 
-            if (!string.IsNullOrWhiteSpace(prompt))
+            var rawTerms = !string.IsNullOrWhiteSpace(vocabulary) ? vocabulary : prompt;
+            var terms = string.IsNullOrWhiteSpace(rawTerms)
+                ? []
+                : rawTerms.Split(['\r', '\n', ','], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(60)
+                    .ToArray();
+            if (supportsVocab && terms.Length > 0)
             {
-                if (supportsVocab)
+                foreach (var t in terms) vocabPtrs.Add(Marshal.StringToCoTaskMemUTF8(t));
+                vocabArrayPtr = Marshal.AllocCoTaskMem(vocabPtrs.Count * nint.Size);
+                Marshal.Copy(vocabPtrs.ToArray(), 0, vocabArrayPtr, vocabPtrs.Count);
+                runParams.Vocabulary = vocabArrayPtr;
+                runParams.NVocabulary = vocabPtrs.Count;
+            }
+            if (supportsPrompt)
+            {
+                var contextPrompt = !string.IsNullOrWhiteSpace(prompt) ? prompt : terms.Length > 0 ? string.Join(", ", terms) : null;
+                if (!string.IsNullOrWhiteSpace(contextPrompt))
                 {
-                    var terms = prompt.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct().Take(60).ToArray();
-                    if (terms.Length > 0)
-                    {
-                        foreach (var t in terms) vocabPtrs.Add(Marshal.StringToCoTaskMemUTF8(t));
-                        vocabArrayPtr = Marshal.AllocCoTaskMem(vocabPtrs.Count * nint.Size);
-                        Marshal.Copy(vocabPtrs.ToArray(), 0, vocabArrayPtr, vocabPtrs.Count);
-                        runParams.Vocabulary = vocabArrayPtr;
-                        runParams.NVocabulary = vocabPtrs.Count;
-                    }
-                }
-                if (supportsPrompt)
-                {
-                    promptPtr = Marshal.StringToCoTaskMemUTF8(prompt);
+                    promptPtr = Marshal.StringToCoTaskMemUTF8(contextPrompt);
                     runParams.Prompt = promptPtr;
                 }
             }
@@ -385,12 +390,19 @@ internal static class Program
 
     private static string? ExtractParam(string headers, string key)
     {
-        var token = key + "=\"";
-        var idx = headers.IndexOf(token, StringComparison.OrdinalIgnoreCase);
-        if (idx < 0) return null;
-        idx += token.Length;
-        var end = headers.IndexOf('"', idx);
-        return end < 0 ? null : headers[idx..end];
+        foreach (var line in headers.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!line.StartsWith("Content-Disposition:", StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (var rawPart in line.Split(';'))
+            {
+                var part = rawPart.Trim();
+                if (!part.StartsWith(key + "=", StringComparison.OrdinalIgnoreCase)) continue;
+                var val = part[(key.Length + 1)..].Trim();
+                if (val.Length >= 2 && val[0] == '"' && val[^1] == '"') val = val[1..^1];
+                return val;
+            }
+        }
+        return null;
     }
 
     private static int IndexOf(byte[] haystack, byte[] needle, int start)

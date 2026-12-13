@@ -1,14 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><AssemblyName>Sona</AssemblyName><Product>Sona</Product><Title>Sona</Title><ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>Assets/Sona.ico</ApplicationIcon></PropertyGroup>
   <ItemGroup><ProjectReference Include="../Sona.Core/Sona.Core.csproj"/><ProjectReference Include="../Sona.SpeechWorker/Sona.SpeechWorker.csproj" ReferenceOutputAssembly="false"/><PackageReference Include="NAudio" Version="2.4.0"/></ItemGroup>
-  <Target Name="CopySpeechWorkerFiles" AfterTargets="Build" Condition="'$(PublishDir)' == ''">
+  <Target Name="CopySpeechWorkerFiles" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(_IsPublishing)' != 'true'">
     <ItemGroup>
       <SpeechWorkerOutput Include="..\Sona.SpeechWorker\bin\$(Configuration)\net8.0-windows\Sona.SpeechWorker.exe"/>
       <SpeechWorkerOutput Include="..\Sona.SpeechWorker\bin\$(Configuration)\net8.0-windows\Sona.SpeechWorker.dll"/>
       <SpeechWorkerOutput Include="..\Sona.SpeechWorker\bin\$(Configuration)\net8.0-windows\Sona.SpeechWorker.deps.json"/>
       <SpeechWorkerOutput Include="..\Sona.SpeechWorker\bin\$(Configuration)\net8.0-windows\Sona.SpeechWorker.runtimeconfig.json"/>
     </ItemGroup>
-    <Copy SourceFiles="@(SpeechWorkerOutput)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('%(SpeechWorkerOutput.Identity)')"/>
+    <Copy SourceFiles="@(SpeechWorkerOutput)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('%(SpeechWorkerOutput.Identity)')">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites"/>
+    </Copy>
   </Target>
   <ItemGroup><Using Remove="System.Windows.Forms"/><Using Remove="System.Drawing"/></ItemGroup>
   <ItemGroup><Resource Include="Assets/Sona.ico"/></ItemGroup>
