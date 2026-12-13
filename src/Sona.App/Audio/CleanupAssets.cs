@@ -3,51 +3,73 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
 
+using Sona.Core;
+
 namespace Sona.App.Audio;
 
 internal static class CleanupAssets
 {
     internal const long ModelBytes = 639442784;
     internal const string ModelHash = "66509e0fe1578d2ac4b0773c79a6c83e8d6f218618dfe11e4532beacd999b6e8";
-    private const string Revision = "79936c95e5c0ea9162ae7a435e64cb3127020e36";
-    private const string Build = "b11583";
+    private const string Revision = "multi-model-v1";
+    private const string Build = "b13171";
     private const string ManifestName = "integrity.json";
     private static readonly SemaphoreSlim installGate = new(1, 1);
     private static readonly HashSet<string> retainedPartials = new(StringComparer.OrdinalIgnoreCase);
     public static bool CleanupPending { get { lock (retainedPartials) return retainedPartials.Count > 0; } }
     public static string Root => Path.Combine(Transcriber.RuntimeRoot, "cleanup");
-    public static string ModelPath => Path.Combine(Root, "cleanup-1-q8_0.gguf");
+    public static string ModelsRoot => Path.Combine(Root, "models");
+    public static string ModelPath => ModelPathFor(CleanupModelCatalog.DefaultId);
+    public static string ModelPathFor(string? modelId)
+    {
+        var model = CleanupModelCatalog.Resolve(modelId);
+        return model.Id == CleanupModelCatalog.DefaultId
+            ? Path.Combine(Root, model.File)
+            : Path.Combine(ModelsRoot, model.File);
+    }
     private sealed record Asset(string Name, long Bytes, string Sha256)
     {
         public string Url => "https://github.com/ggml-org/llama.cpp/releases/download/" + Build + "/" + Name;
     }
-    private static readonly Asset Cpu = new("llama-b11583-bin-win-cpu-x64.zip", 19509591, "2bceb716d9d93b950c008c9d81701650965c33e957de9e1d4da325c35c41abfe");
-    private static readonly Asset Cuda = new("llama-b11583-bin-win-cuda-12.4-x64.zip", 265226766, "db709bfc5ee1a8eb34e03cf6cb5f936a985aaf8cd7b15af967e137c4a7d0191b");
-    private static readonly Asset Cudart = new("cudart-llama-bin-win-cuda-12.4-x64.zip", 391443627, "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6");
+    private static readonly Asset Cpu = new("llama-b13171-bin-win-cpu-x64.zip", 25741203L, "5d91f747a77f5418ba25ec7f6b7a51c31fdbada720a51ad6ba3c3982525fbef");
+    private static readonly Asset Cuda = new("llama-b13171-bin-win-cuda-12.4-x64.zip", 377856069L, "eeb76673d161f9711eccc069628d922ed2e21447f9204908a8b51c48bf07207b");
+    private static readonly Asset Cudart = new("cudart-llama-bin-win-cuda-12.4-x64.zip", 391443627L, "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6");
     private sealed record Manifest(string Runtime, string ModelRevision, string Backend, string[] Archives, FileEntry[] Files);
     private sealed record FileEntry(string Path, long Bytes, string Sha256);
     private static Asset[] Archives(string backend) => backend == "GPU" ? [Cuda, Cudart] : [Cpu];
-    public static string RuntimePath(string backend) => Path.Combine(Root, backend switch { "GPU" => "runtime-cuda", "CPU" => "runtime-cpu", _ => throw new ArgumentException("Unknown cleanup backend.") });
+    public static string RuntimePath(string backend) => Path.Combine(Root, backend switch { "GPU" => $"runtime-cuda-{Build}", "CPU" => $"runtime-cpu-{Build}", _ => throw new ArgumentException("Unknown cleanup backend.") });
     public static string ResolveBackend(string engine) => engine switch
     {
         "Cpu" => "CPU",
         "Auto" => File.Exists(Path.Combine(RuntimePath("GPU"), "llama-server.exe")) ? "GPU" : "CPU",
         _ => throw new ArgumentException("Unknown cleanup engine.")
     };
-    public static bool Present(string engine) => File.Exists(ModelPath) && new FileInfo(ModelPath).Length == ModelBytes &&
-        File.Exists(Path.Combine(RuntimePath(ResolveBackend(engine)), "llama-server.exe"));
-    public static bool Available(string engine) => Present(engine) && File.Exists(Path.Combine(RuntimePath(ResolveBackend(engine)), ManifestName));
+    public static bool IsModelInstalled(string? modelId)
+    {
+        var model = CleanupModelCatalog.Resolve(modelId);
+        var path = ModelPathFor(model.Id);
+        return File.Exists(path) && new FileInfo(path).Length == model.Bytes;
+    }
+    public static bool Present(string engine, string? modelId = null) =>
+        IsModelInstalled(modelId) && File.Exists(Path.Combine(RuntimePath(ResolveBackend(engine)), "llama-server.exe"));
+    public static bool Available(string engine, string? modelId = null) =>
+        Present(engine, modelId) && File.Exists(Path.Combine(RuntimePath(ResolveBackend(engine)), ManifestName));
     public static async Task RetryCleanupAsync()
     {
         string[] paths; lock (retainedPartials) paths = retainedPartials.ToArray();
         foreach (var path in paths) await DeleteOwnedPartialAsync(path).ConfigureAwait(false);
     }
 
-    public static async Task<bool> VerifyAsync(string engine, CancellationToken token = default)
+    public static Task<bool> VerifyAsync(string engine, CancellationToken token = default) =>
+        VerifyAsync(engine, CleanupModelCatalog.DefaultId, token);
+
+    public static async Task<bool> VerifyAsync(string engine, string? modelId, CancellationToken token = default)
     {
-        if (!Available(engine)) return false;
-        CheckPlainPath(Root); CheckPlainPath(ModelPath);
-        if (!await HashMatchesAsync(ModelPath, ModelBytes, ModelHash, token).ConfigureAwait(false)) return false;
+        var model = CleanupModelCatalog.Resolve(modelId);
+        if (!Available(engine, model.Id)) return false;
+        var modelPath = ModelPathFor(model.Id);
+        CheckPlainPath(Root); CheckPlainPath(modelPath);
+        if (!await HashMatchesAsync(modelPath, model.Bytes, model.Sha256, token).ConfigureAwait(false)) return false;
         return await VerifyRuntimeAsync(ResolveBackend(engine), token).ConfigureAwait(false);
     }
     private static async Task<bool> VerifyRuntimeAsync(string backend, CancellationToken token)
@@ -94,7 +116,10 @@ internal static class CleanupAssets
         await output.WriteAsync(bytes, token).ConfigureAwait(false);
     }
 
-    public static async Task InstallAsync(string engine, IProgress<int>? progress, CancellationToken token)
+    public static Task InstallAsync(string engine, IProgress<int>? progress, CancellationToken token) =>
+        InstallAsync(engine, CleanupModelCatalog.DefaultId, progress, token);
+
+    public static async Task InstallAsync(string engine, string? modelId, IProgress<int>? progress, CancellationToken token)
     {
         if (engine is not ("Auto" or "Cpu")) throw new ArgumentException("Unknown cleanup engine.");
         if (!await installGate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException("A cleanup download is already running.");
@@ -102,22 +127,25 @@ internal static class CleanupAssets
         try
         {
             if (CleanupPending) throw new IOException("A partial cleanup download is still releasing. Retry download cleanup first.");
+            var model = CleanupModelCatalog.Resolve(modelId);
+            var modelPath = ModelPathFor(model.Id);
             Directory.CreateDirectory(Root); CheckPlainPath(Root);
+            Directory.CreateDirectory(Path.GetDirectoryName(modelPath)!); CheckPlainPath(Path.GetDirectoryName(modelPath)!);
             // GPU/VRAM is the owner's preferred installation. CPU/RAM remains
             // an explicit download choice for hardware without NVIDIA CUDA.
             var backend = engine == "Auto" ? "GPU" : "CPU";
-            if (File.Exists(ModelPath) && !await HashMatchesAsync(ModelPath, ModelBytes, ModelHash, token).ConfigureAwait(false))
+            if (File.Exists(modelPath) && !await HashMatchesAsync(modelPath, model.Bytes, model.Sha256, token).ConfigureAwait(false))
                 throw new IOException("The existing cleanup model differs from the pinned model and was preserved.");
             var runtime = RuntimePath(backend);
             var runtimeReady = Directory.Exists(runtime) && File.Exists(Path.Combine(runtime, ManifestName)) && await VerifyRuntimeAsync(backend, token).ConfigureAwait(false);
             if (Directory.Exists(runtime) && !runtimeReady) throw new IOException("The existing cleanup runtime differs or has no integrity manifest and was preserved.");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromMinutes(30));
             using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-            if (!File.Exists(ModelPath))
+            if (!File.Exists(modelPath))
             {
                 var partial = Path.Combine(Root, ".download-" + Guid.NewGuid().ToString("N")); owned.Add(partial);
-                await DownloadAsync(client, "https://huggingface.co/spokenly/cleanup-1-gguf/resolve/" + Revision + "/cleanup-1-q8_0.gguf", ModelBytes, ModelHash, partial, progress, deadline.Token).ConfigureAwait(false);
-                token.ThrowIfCancellationRequested(); File.Move(partial, ModelPath, false); owned.Remove(partial);
+                await DownloadAsync(client, model.DownloadUrl, model.Bytes, model.Sha256, partial, progress, deadline.Token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested(); File.Move(partial, modelPath, false); owned.Remove(partial);
             }
             if (!runtimeReady)
             {

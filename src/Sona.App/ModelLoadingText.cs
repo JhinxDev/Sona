@@ -15,7 +15,9 @@ internal static class ModelLoadingText
     internal const string CleanupModelName = "Spokenly Cleanup 1";
 
     internal static string ModelName(ModelPurpose purpose, Preferences preferences) =>
-        purpose == ModelPurpose.Speech ? ModelCatalog.Get(Audio.Transcriber.SelectedModel(preferences)).Name : CleanupModelName;
+        purpose == ModelPurpose.Speech
+            ? ModelCatalog.Get(Audio.Transcriber.SelectedModel(preferences)).Name
+            : CleanupModelCatalog.Resolve(preferences.CleanupModel).Name;
 
     internal static string Hint(ModelLoadStage stage, string modelName, double elapsedSeconds) => stage switch
     {

@@ -28,7 +28,7 @@ internal static class RetainedNoticeFixture
                     Check(notice != null, "Retained drafts have a dedicated compact notice mode");
                     if (notice == null) return;
                     foreach (var theme in new[] { "amethyst", "paper", "mist" })
-                    foreach (var display in new[] { "Panel", "Capsule" })
+                    foreach (var display in new[] { "Panel", "Capsule", "Island", "Wavebar" })
                     {
                         ThemeManager.Apply(theme);
                         var overlay = new Overlay();
@@ -43,8 +43,8 @@ internal static class RetainedNoticeFixture
                             overlay.SetReviewAction(true); overlay.SetDisplay(display);
                             var shell = (Border)overlay.FindName("Shell");
                             Layout(shell, overlay.Width);
-                            Check(overlay.Width == 228 && shell.ActualHeight <= 100 && overlay.MinHeight <= 100, theme + display + " retains a compact notice footprint");
-                            Check(((Grid)overlay.FindName("NoticeDisplay")).Visibility == Visibility.Visible && ((Grid)overlay.FindName("PanelDisplay")).Visibility == Visibility.Collapsed && ((Grid)overlay.FindName("CapsuleDisplay")).Visibility == Visibility.Collapsed && ((Border)overlay.FindName("TranscriptArea")).Visibility == Visibility.Collapsed, theme + display + " hides recording decorations and provisional transcript");
+                            Check(overlay.Width == 240 && shell.ActualHeight <= 100 && overlay.MinHeight <= 100, theme + display + " retains a compact notice footprint");
+                            Check(((Grid)overlay.FindName("NoticeDisplay")).Visibility == Visibility.Visible && ((Grid)overlay.FindName("PanelDisplay")).Visibility == Visibility.Collapsed && ((Grid)overlay.FindName("CapsuleDisplay")).Visibility == Visibility.Collapsed && ((Grid)overlay.FindName("IslandDisplay")).Visibility == Visibility.Collapsed && ((Grid)overlay.FindName("WavebarDisplay")).Visibility == Visibility.Collapsed && ((Border)overlay.FindName("TranscriptArea")).Visibility == Visibility.Collapsed, theme + display + " hides recording decorations and provisional transcript");
                             var title = (TextBlock)overlay.FindName("NoticeTitle"); var hint = (TextBlock)overlay.FindName("NoticeHint");
                             Check(title.Text == "Draft copied" && hint.Text == "Ctrl+V to paste." && title.TextAlignment == TextAlignment.Center && hint.TextAlignment == TextAlignment.Center, theme + display + " shows centered concise copy");
                             Check(ReferenceEquals(shell.Background, recordingSurface), theme + display + " preserves the recording material and opacity");
@@ -71,7 +71,9 @@ internal static class RetainedNoticeFixture
                             using (var stream = File.Create(Path.Combine(output, $"{theme}-{display}-pasted.png"))) pastedEncoder.Save(stream);
                             overlay.Update("Preparing", "Getting ready"); Layout(shell, overlay.Width);
                             Check(((Grid)overlay.FindName("NoticeDisplay")).Visibility == Visibility.Collapsed && ((Grid)overlay.FindName(display + "Display")).Visibility == Visibility.Visible, theme + display + " Preparing restores the selected recording layout");
-                            Check(overlay.Width == (display == "Panel" ? 320 : 228) && overlay.MinHeight == (display == "Panel" ? 144 : 66), theme + display + " restores original recording dimensions");
+                            var expectedWidth = display switch { "Panel" => 320, "Capsule" => 252, "Island" => 256, _ => 188 };
+                            var expectedMinHeight = display switch { "Panel" => 136, "Capsule" => 60, "Island" => 42, _ => 36 };
+                            Check(overlay.Width == expectedWidth && overlay.MinHeight == expectedMinHeight, theme + display + " restores original recording dimensions");
                             notice.Invoke(overlay, ["Draft ready", "Open to review or copy."]);
                             overlay.Update("Listening", "Release to finish", 1, .01);
                             Check(((Grid)overlay.FindName("NoticeDisplay")).Visibility == Visibility.Collapsed && ((System.Windows.Shapes.Ellipse)overlay.FindName(display + "RecordingDot")).Visibility == Visibility.Visible, theme + display + " Listening resets notice state");

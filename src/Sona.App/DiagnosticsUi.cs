@@ -16,13 +16,17 @@ public partial class MainWindow
         var selectedDevice = (Device?.SelectedItem as DeviceOption)?.Name ?? "System default";
         var selectedModel = Transcriber.SelectedModel(preferences);
         var loadedModel = transcriber.LoadedModel ?? "none";
+        var cleanupModelId = CleanupModelCatalog.Resolve(preferences.CleanupModel).Id;
+        var loadedCleanup = cleanupModel.LoadedModelId ?? "none";
         var cleanupBackend = cleanupModel.LoadedBackend ?? "none";
 
         sb.Append("Sona ").Append(AppVersion.Number).Append(" (build ").Append(AppVersion.BuildId).AppendLine(")");
-        sb.Append("System: ").Append(Environment.OSVersion.VersionString).Append(", ").Append(RuntimeInformation.ProcessArchitecture).AppendLine();
-        sb.Append("Profile: ").Append(preferencesLoad.Status).Append(", keepHistory=").Append(preferences.KeepHistory).Append(", historyPaused=").Append(preferences.HistoryPaused).AppendLine();
+        sb.Append("System: ").Append(Environment.OSVersion.VersionString).Append(", ").Append(RuntimeInformation.ProcessArchitecture)
+          .Append(", elevated=").Append(Windows.ProcessElevation.IsCurrentProcessElevated()).AppendLine();
+        sb.Append("Profile: ").Append(preferencesLoad.Status).Append(", keepHistory=").Append(preferences.KeepHistory).Append(", historyPaused=").Append(preferences.HistoryPaused).Append(", display=").Append(preferences.RecordingDisplay).AppendLine();
         sb.Append("Speech model: selected=").Append(selectedModel).Append(", loaded=").Append(loadedModel).Append(", engine=").Append(preferences.Engine).Append(", language=").Append(preferences.Language).AppendLine();
-        sb.Append("Text cleanup: ").Append(preferences.CleanupEnabled ? $"on ({preferences.CleanupMode}, {preferences.CleanupTone}, {preferences.CleanupEngine})" : "off").Append(", backend=").Append(cleanupBackend).AppendLine();
+        sb.Append("Text cleanup: ").Append(preferences.CleanupEnabled ? $"on ({preferences.CleanupMode}, {preferences.CleanupTone}, {preferences.CleanupEngine})" : "off")
+          .Append(", model=").Append(cleanupModelId).Append(", loaded=").Append(loadedCleanup).Append(", backend=").Append(cleanupBackend).AppendLine();
         sb.Append("Audio & mode: device=").Append(selectedDevice).Append(", shortcut=").Append(preferences.ShortcutMode).Append(", defaultStyle=").Append(preferences.Style).Append(", closeToTray=").Append(preferences.CloseToTray).Append(", startup=").Append(preferences.Startup).AppendLine();
         sb.Append("Discord protection: ").Append(preferences.ProtectionEnabled ? "enabled" : "off").Append(", connected=").Append(protection?.Connected ?? false).Append(", paused=").Append(protection?.Paused ?? false).AppendLine();
         if (lastDelivery is { } delivery)

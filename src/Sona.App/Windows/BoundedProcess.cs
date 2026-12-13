@@ -11,7 +11,7 @@ public sealed class BoundedProcess : IDisposable
     {
         if (applicationJob != 0) return;
         var ownerJob = CreateJobObject(0, null);
-        var limits = new ExtendedLimit { Basic = new BasicLimit { Flags = 0x2000 | 0x100 }, ProcessMemory = (nuint)(3072L * 1024 * 1024) };
+        var limits = new ExtendedLimit { Basic = new BasicLimit { Flags = 0x2000 | 0x100 }, ProcessMemory = unchecked((nuint)(8192L * 1024 * 1024)) };
         if (ownerJob == 0 || !SetInformationJobObject(ownerJob, 9, ref limits, (uint)Marshal.SizeOf<ExtendedLimit>()) || !AssignProcessToJobObject(ownerJob, GetCurrentProcess()))
         {
             if (ownerJob != 0) CloseHandle(ownerJob);
@@ -25,7 +25,7 @@ public sealed class BoundedProcess : IDisposable
     public Process Process { get; }
     public BoundedProcess(ProcessStartInfo info, int memoryMiB = 1536)
     {
-        if (memoryMiB is not (1536 or 3072)) throw new ArgumentOutOfRangeException(nameof(memoryMiB));
+        if (memoryMiB is not (1536 or 3072 or 4096 or 6144 or 8192)) throw new ArgumentOutOfRangeException(nameof(memoryMiB));
         if (applicationJob == 0) throw new IOException("Application worker containment was not initialized.");
         job = CreateJobObject(nint.Zero, null);
         if (job == 0) throw new System.ComponentModel.Win32Exception();

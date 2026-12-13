@@ -1,8 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 - new local models, harness-grade cleanup, overlay styles, and Electron delivery reliability
 
-- Mark Sona as Beta in `README.md` and use evergreen `/releases/latest` download links.
+- **New local ASR models and runtimes**:
+  - Add **Qwen3-ASR 1.7B** (`Qwen3-ASR-1.7B-Q8_0.gguf`) backed by pinned `transcribe.cpp 0.6.0` and a new `Sona.SpeechWorker` native worker process, giving 0.46% English WER and 5.97% French WER on 8+8 FLEURS/MLS clips.
+  - Add **NVIDIA Nemotron 3.5 ASR 0.6B** alongside **Parakeet v3** on stock unmodified `NeMo-Speech.cpp 0.3.1` (removing the legacy custom `ggml-base.dll` scheduler patch).
+  - Upgrade `whisper.cpp` to `b5907` (CPU and CUDA 12.4), resolving the previous mixed English/French CUDA crash.
+- **Harness-grade local cleanup**:
+  - Upgrade `llama.cpp` to `b13171` (CPU and CUDA 12.4) and add selectable cleanup models in Settings: **Qwen3.5 4B** (`qwen3.5-4b`), **Gemma 4 E2B** (`gemma-4-e2b`), and **Spokenly Cleanup 1** (`spokenly-cleanup-1`).
+  - Add **AI Prompt** (`prompt`) formatting tone, spoken numbered list structuring, self-correction subsequence and positive-retraction handling, `<transcript>` delimiter injection isolation, global and per-app custom cleanup instructions (up to 500 characters), a Home **Re-polish** button, and stricter `Auto` skip detection.
+- **Antigravity and Electron delivery reliability**:
+  - Fix multi-tick Chromium `Pane (50033)` focus settling and accept explicitly writable `Custom` and `Group` composers at recording capture time, with same-window recovery if Chromium resolves its inner editor while speaking.
+  - Support verified same-field paste and Enter delivery after a bounded 180 ms settle for unreadable Electron composers (`before == null && documentBefore == null`) while keeping cross-window, different-field, read-only, partial/mixed readback, and modifier guards strict.
+  - Detect Windows UIPI elevation mismatches when the destination app runs as Administrator and surface actionable status/diagnostics (`elevated` in `status` and About Diagnostics).
+- **Four selectable recording displays and audio file decoding**:
+  - Add **Dynamic Pill** (`Island`) and **Minimal Wave** (`Wavebar`) alongside reworked **Capsule** and **Panel** overlays.
+  - Expand **Transcribe File** from strict 16 kHz mono WAV to multi-format local decoding (`.wav`, `.mp3`, `.m4a`, `.flac`, `.wma`, `.aac`, `.mp4`, up to 5 minutes) with automatic resampling to 16 kHz mono PCM.
+- **Documentation and status**:
+  - Mark Sona as Beta in `README.md` and use evergreen `/releases/latest` download links.
 
 ## 0.7.2 - CI installer portability fix
 

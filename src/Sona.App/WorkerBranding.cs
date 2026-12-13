@@ -14,6 +14,7 @@ internal static class WorkerBranding
     {
         ["whisper-server.exe"] = "Sona Speech Engine.exe",
         ["nemo-speech.exe"] = "Sona Speech Engine.exe",
+        ["Sona.SpeechWorker.exe"] = "Sona Speech Engine.exe",
         ["whisper-cli.exe"] = "Sona Transcription.exe",
         ["llama-server.exe"] = "Sona Text Polish.exe"
     };

@@ -19,10 +19,11 @@
 
 ---
 
-Sona turns speech into text in your focused app using Parakeet or Whisper on
-your own computer. Keep a model warm for quick reuse, polish wording locally,
-add your vocabulary, keep a reviewable draft, and mute your Discord microphone
-while you dictate. No Sona account, no subscription and no cloud speech service.
+Sona turns speech into text in your focused app using Qwen3-ASR, Parakeet,
+Nemotron 3.5, or Whisper on your own computer. Keep models warm for quick reuse,
+polish wording locally with harness-grade cleanup, add your vocabulary, keep a
+reviewable draft, and mute your Discord microphone while you dictate. No Sona
+account, no subscription and no cloud speech service.
 
 Sona is an **early Beta release**. The published Windows installer on [GitHub Releases](https://github.com/JhinxDev/Sona/releases/latest) is an unsigned preview with SHA-256 checksums. See the [install guide](docs/INSTALL.md) for first-run setup and uninstall instructions. Build-from-source instructions are below.
 
@@ -91,19 +92,23 @@ transcripts stay on this PC.
   unsafe OLE/serialized framework objects) and falls back to bounded single-line
   direct Unicode insertion when Windows cannot capture the clipboard.
 - **Per-app modes.** Ordered rules map a captured app name, executable or package
-  identity to a draft style (Clean, Verbatim, Notes) and a cleanup tone
-  (Polished, Casual, Lowercase). Recent foreground apps appear as quick-pick chips
-  when creating a rule; unmatched apps use the default mode.
+  identity to a draft style (Clean, Verbatim, Notes), a cleanup tone
+  (Polished, Casual, Lowercase, AI Prompt), and optional per-app cleanup
+  instructions. Recent foreground apps appear as quick-pick chips when creating a
+  rule; unmatched apps use the default mode.
 - **Live transcription** (optional). Local audio snapshots update provisional
   text every few seconds. Final recognition and cleanup still run after stopping.
   Partial text is never typed into another app.
-- **Local recognition choices.** NVIDIA Parakeet v3 and six Whisper models offer
-  CPU or NVIDIA CUDA options with pinned SHA-256 verification for both engines.
-  Selected and actually loaded models are shown separately, parallel warm-up
-  loads speech and cleanup workers together, and idle timers release inactive
-  workers on your schedule.
-- **Optional local cleanup.** Spokenly Cleanup 1 handles punctuation, fillers,
-  repetition and spoken corrections with Polished, Casual or Lowercase styles.
+- **Local recognition choices.** Qwen3-ASR 1.7B (`transcribe.cpp 0.6.0`), NVIDIA
+  Parakeet v3 and Nemotron 3.5 ASR 0.6B (`NeMo-Speech.cpp 0.3.1`), and six
+  Whisper (`whisper.cpp b5907`) models offer CPU or NVIDIA CUDA 12.4 options with
+  pinned SHA-256 verification. Selected and actually loaded models are shown
+  separately, parallel warm-up loads speech and cleanup workers together, and
+  idle timers release inactive workers on your schedule.
+- **Harness-grade local cleanup.** Choose between Qwen3.5 4B, Gemma 4 E2B, or
+  Spokenly Cleanup 1 on `llama.cpp b13171` to fix punctuation, fillers,
+  repetition, spoken corrections, lists, and AI Prompt structure, with global
+  or per-app custom instructions and a one-click Home **Re-polish** button.
   Verbatim and exact snippets bypass it, and the original transcript remains
   available.
 - **Vocabulary and snippets.** Recognition hints, explicit spelling corrections
@@ -121,15 +126,15 @@ transcripts stay on this PC.
   watched app records, and optionally silence incoming audio. A call where you
   are already deafened counts as protected and is left untouched. Sona ships no
   shared credentials; you connect your own Discord application.
-- **Workspace fit.** Eight light/dark glass themes, Inter typography, Panel or
-  Capsule recording displays, a microphone picker and local WAV transcription.
+- **Workspace fit.** Eight light/dark glass themes, Inter typography, four
+  selectable recording displays (Dynamic Pill, Minimal Wave, Capsule, Panel), a
+  microphone picker and local audio file transcription (`.wav`, `.mp3`, `.m4a`,
+  `.flac`, `.wma`, `.aac`, `.mp4` up to 5 minutes).
 - **Recognizable background workers.** Task Manager shows **Sona Speech Engine**
-  (for both Whisper and Parakeet) and **Sona Text Polish** rather than upstream
-  binary names.
+  and **Sona Text Polish** rather than upstream binary names.
 - **Connect your tools.** A concurrent current-user JSON CLI and stdio MCP
-  interface expose status, validated settings (including `cleanupMode` and
-  `copyOnInsertionFailure`), models and call protection, with no remote microphone
-  control.
+  interface expose status (including elevation awareness), validated settings,
+  models and call protection, with no remote microphone control.
 
 ## Build and run
 
@@ -216,12 +221,15 @@ after transcription.
 
 ## Measured performance
 
-On one RTX 4080 SUPER, eight English clips gave Parakeet v3 a 5.13% word error
-rate and a 21 ms median warm speech request, versus Whisper Turbo's 5.77% and
-144 ms. This small licensed fixture excludes recording, cleanup and insertion; it
-does not predict your voice or end-to-end delay. The pinned Whisper CUDA runtime
-also crashed in a mixed English/French resident sequence.
-[Measurements and known limits](docs/PARAKEET.md).
+On one RTX 4080 SUPER across 8 English and 8 French clips:
+
+- **Qwen3-ASR 1.7B (`transcribe.cpp v0.6.0` CUDA):** 0.46% EN WER (340 ms median), 5.97% FR WER (694 ms median), ~2.5 GiB VRAM delta.
+- **Parakeet v3 (`NeMo-Speech.cpp v0.3.1` CUDA):** 0.46% EN WER (41 ms median), 8.66% FR WER (67 ms median), ~984 MiB VRAM delta.
+- **Nemotron 3.5 ASR 0.6B (`NeMo-Speech.cpp v0.3.1` CUDA):** 1.85% EN WER (77 ms median), 7.76% FR WER (156 ms median), ~998 MiB VRAM delta.
+- **Whisper Large v3 Turbo (`whisper.cpp b5907` CUDA):** 0.46% EN WER (367 ms median), 8.96% FR WER (595 ms median), ~995 MiB VRAM delta.
+
+This small licensed fixture excludes recording, cleanup and insertion; it does
+not predict your voice or end-to-end delay. [Model details](docs/PARAKEET.md).
 
 ## Known limitations
 
@@ -230,10 +238,12 @@ also crashed in a mixed English/French resident sequence.
 - No macOS or Linux build. The native app depends on WPF and Windows-only capture,
   hotkey, insertion and model-runtime APIs; a port would be a separate project.
 - Automatic insertion while a browser suggestion or list item has accessibility
-  focus is unsupported. Sona keeps the draft and offers copy/paste guidance.
-- Recordings are bounded to five minutes and speech requests to 90 seconds. A
-  duration-limit stop keeps a draft without automatically copying or sending it.
-- File transcription accepts short 16 kHz mono PCM WAVs only.
+  focus is unsupported, and Windows UIPI prevents standard-privilege apps from
+  sending input into an Administrator-elevated window unless Sona matches its
+  elevation. Sona keeps the draft and offers copy/paste guidance.
+- Recordings and decoded local audio files are bounded to five minutes, and
+  speech requests to 90 seconds. A duration-limit stop keeps a draft without
+  automatically copying or sending it.
 - Medium, Turbo and Large Whisper models require the separately installed CUDA
   engine. Personal microphone, accent, screen-reader and real-call acceptance
   remain open owner checks.
@@ -282,6 +292,6 @@ audit). Use the preview validation guide for target-app acceptance.
 ## License
 
 Sona's original source is [MIT licensed](LICENSE). Engines, models, fonts and
-redistributables retain their own terms, including Parakeet's CC-BY-4.0 weights.
-The bundled Parakeet scheduler repair includes its source patch, rebuild
-instructions and license notices. [Third-party notices](THIRD-PARTY-NOTICES.md).
+redistributables retain their own terms, including Parakeet's CC-BY-4.0 weights,
+Nemotron 3.5's OpenMDW-1.1 weights, and Apache-2.0 weights for Qwen3-ASR 1.7B,
+Qwen3.5 4B, Gemma 4 E2B, and Spokenly Cleanup 1. [Third-party notices](THIRD-PARTY-NOTICES.md).

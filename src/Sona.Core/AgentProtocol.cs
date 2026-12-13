@@ -47,10 +47,10 @@ public static class AgentProtocol
 public static class AgentSettings
 {
     // No credentials, transcripts, microphone start, paths or startup registration.
-    public static object View(Preferences p) => new { p.Language, p.Engine, p.Model, p.ModelIdleMinutes, p.RecordingDisplay, p.Theme, p.ShortcutMode, p.Style, p.CleanupEnabled, p.CleanupMode, p.CleanupTone, p.CleanupEngine, p.CleanupIdleMinutes, p.Device, p.SoundEffects, p.PasteCompletedDraft, p.EnterToSend, p.LiveTranscription, p.AutoInsert, p.CopyToClipboard, p.CopyOnInsertionFailure, p.CloseToTray, p.ProtectionEnabled, p.SilenceIncoming, p.ProtectionReleaseDelayMs, p.ProtectionShortcut, p.WatchedApps };
+    public static object View(Preferences p) => new { p.Language, p.Engine, p.Model, p.ModelIdleMinutes, p.RecordingDisplay, p.Theme, p.ShortcutMode, p.Style, p.CleanupEnabled, p.CleanupMode, p.CleanupTone, p.CleanupEngine, p.CleanupModel, p.CleanupInstructions, p.CleanupIdleMinutes, p.Device, p.SoundEffects, p.PasteCompletedDraft, p.EnterToSend, p.LiveTranscription, p.AutoInsert, p.CopyToClipboard, p.CopyOnInsertionFailure, p.CloseToTray, p.ProtectionEnabled, p.SilenceIncoming, p.ProtectionReleaseDelayMs, p.ProtectionShortcut, p.WatchedApps };
     public static Preferences Apply(Preferences current, JsonElement patch)
     {
-        if (patch.ValueKind != JsonValueKind.Object || patch.EnumerateObject().Count() > 27) throw new ArgumentException("Settings must be a bounded JSON object.");
+        if (patch.ValueKind != JsonValueKind.Object || patch.EnumerateObject().Count() > 30) throw new ArgumentException("Settings must be a bounded JSON object.");
         var next = current.Clone();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in patch.EnumerateObject())
@@ -62,13 +62,20 @@ public static class AgentSettings
                 case "engine": next.Engine = Choice(property.Value, "Auto", "FastCpu"); break;
                 case "model": next.Model = Choice(property.Value, ModelCatalog.All.Select(m => m.Id).Prepend("auto").ToArray()); break;
                 case "modelIdleMinutes": if (!property.Value.TryGetInt32(out var minutes) || minutes is < 0 or > 240) throw new ArgumentException("Invalid idle timeout."); next.ModelIdleMinutes = minutes; break;
-                case "recordingDisplay": next.RecordingDisplay = Choice(property.Value, "Panel", "Capsule"); break;
+                case "recordingDisplay": next.RecordingDisplay = Choice(property.Value, "Island", "Wavebar", "Capsule", "Panel"); break;
                 case "theme": next.Theme = Choice(property.Value, ThemeCatalog.All.Select(t => t.Id).ToArray()); break;
                 case "shortcutMode": next.ShortcutMode = Choice(property.Value, "Hold", "Toggle"); break;
                 case "cleanupMode": next.CleanupMode = Choice(property.Value, "Always", "Auto"); break;
                 case "cleanupEnabled": next.CleanupEnabled = Boolean(property.Value); break;
-                case "cleanupTone": next.CleanupTone = Choice(property.Value, "formal", "casual", "very casual"); break;
+                case "cleanupTone": next.CleanupTone = Choice(property.Value, "formal", "casual", "very casual", "prompt"); break;
                 case "cleanupEngine": next.CleanupEngine = Choice(property.Value, "Auto", "Cpu"); break;
+                case "cleanupModel": next.CleanupModel = Choice(property.Value, CleanupModelCatalog.All.Select(m => m.Id).ToArray()); break;
+                case "cleanupInstructions":
+                    if (property.Value.ValueKind != JsonValueKind.String) throw new ArgumentException("Cleanup instructions require a string.");
+                    var rawInstructions = property.Value.GetString() ?? "";
+                    if (rawInstructions.Length > AppModes.MaximumInstructionsLength || rawInstructions.Any(c => char.IsControl(c) && c is not (' ' or '\t')))
+                        throw new ArgumentException("Cleanup instructions contain invalid characters or exceed length limit.");
+                    next.CleanupInstructions = rawInstructions.Trim(); break;
                 case "cleanupIdleMinutes": if (!property.Value.TryGetInt32(out var cleanupMinutes) || cleanupMinutes is < 0 or > 240) throw new ArgumentException("Invalid cleanup idle timeout."); next.CleanupIdleMinutes = cleanupMinutes; break;
                 case "style": next.Style = Choice(property.Value, "Clean", "Verbatim", "Notes"); break;
                 case "device": if (!property.Value.TryGetInt32(out var device) || device is < -1 or > 255) throw new ArgumentException("Invalid device."); next.Device = device; break;

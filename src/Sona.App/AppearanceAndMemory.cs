@@ -24,7 +24,7 @@ public partial class MainWindow
         var themes = CollectionViewSource.GetDefaultView(ThemeCatalog.All);
         themes.GroupDescriptions.Add(new PropertyGroupDescription("Group")); ThemeChoice.ItemsSource = themes;
         ThemeChoice.SelectedItem = ThemeCatalog.Resolve(preferences.Theme);
-        PanelDisplay.IsChecked = preferences.RecordingDisplay == "Panel"; CapsuleDisplay.IsChecked = !PanelDisplay.IsChecked;
+        SetRecordingDisplayChecks(preferences.RecordingDisplay);
         SetIdleChoice(preferences.ModelIdleMinutes);
         ThemeManager.Apply(preferences.Theme); ThemeManager.ApplyTitleBar(this);
         overlay.SetDisplay(preferences.RecordingDisplay); overlay.UpdateModel(ModelCatalog.Get(Audio.Transcriber.SelectedModel(preferences)).Name);
@@ -46,6 +46,20 @@ public partial class MainWindow
         Closed += (_, _) => { modelIdleTimer.Stop(); modelLifetime.Cancel(); modelLifetime.Dispose(); };
         RefreshResidentStatus();
     }
+
+    private void SetRecordingDisplayChecks(string display)
+    {
+        IslandDisplay.IsChecked = display == "Island";
+        WavebarDisplay.IsChecked = display == "Wavebar";
+        PanelDisplay.IsChecked = display == "Panel";
+        CapsuleDisplay.IsChecked = !IslandDisplay.IsChecked.Value && !WavebarDisplay.IsChecked.Value && !PanelDisplay.IsChecked.Value;
+    }
+
+    private string SelectedRecordingDisplay() =>
+        IslandDisplay.IsChecked == true ? "Island"
+        : WavebarDisplay.IsChecked == true ? "Wavebar"
+        : PanelDisplay.IsChecked == true ? "Panel"
+        : "Capsule";
     private void RefreshResidentStatus()
     {
         ResidentStatus.Text = transcriber.ResidentCleanupPending ? "Model memory is still releasing. Use Unload now to retry."

@@ -36,7 +36,8 @@ internal sealed class ResidentModel
     public ModelLoadStage LoadStage => (ModelLoadStage)Volatile.Read(ref loadStage);
     // Measured duration of the most recent real cold load. Null until one happens.
     public double? LastLoadSeconds { get; private set; }
-    private bool parakeet;
+    private enum WorkerFamily { Whisper, Parakeet, Transcribe }
+    private WorkerFamily family;
     private string? apiKey;
     public bool CleanupPending => Volatile.Read(ref cleanupPending);
     public string? LoadedModel => Volatile.Read(ref loaded);
@@ -64,7 +65,7 @@ internal sealed class ResidentModel
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(90));
                 await EnsureAsync(p, deadline.Token).ConfigureAwait(false);
                 string text;
-                if (parakeet)
+                if (family is WorkerFamily.Parakeet or WorkerFamily.Transcribe)
                 {
                     var parts = SpeechAudio.Plan(wav);
                     var results = new List<string>(); var characters = 0;
@@ -103,11 +104,15 @@ internal sealed class ResidentModel
         body.Add(new StringContent(p.Language), "language");
         body.Add(new StringContent("json"), "response_format");
         var terms = p.Terms.Concat(p.Vocabulary.Select(x => x.Written)).Distinct().Take(60).ToArray();
-        if (parakeet)
+        if (family == WorkerFamily.Parakeet)
         {
             body.Add(new StringContent("true"), "automatic_punctuation");
             body.Add(new StringContent("true"), "verbatim");
             if (terms.Length > 0) body.Add(new StringContent(JsonSerializer.Serialize(new[] { new { phrases = terms, boost = 3.0 } })), "speech_contexts");
+        }
+        else if (family == WorkerFamily.Transcribe)
+        {
+            if (terms.Length > 0) body.Add(new StringContent(string.Join("\n", terms)), "vocabulary");
         }
         else
         {
@@ -115,7 +120,7 @@ internal sealed class ResidentModel
             body.Add(new StringContent("true"), "suppress_nst");
             body.Add(new StringContent(string.Join(", ", terms)), "prompt");
         }
-        using var request = Request(HttpMethod.Post, parakeet ? "v1/audio/transcriptions" : "inference"); request.Content = body;
+        using var request = Request(HttpMethod.Post, family == WorkerFamily.Whisper ? "inference" : "v1/audio/transcriptions"); request.Content = body;
         using var reply = await http.SendAsync(request, token).ConfigureAwait(false);
         if (!reply.IsSuccessStatusCode) throw new IOException("Local transcription failed. Your draft was left untouched.");
         var bytes = await reply.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
@@ -126,8 +131,16 @@ internal sealed class ResidentModel
     {
         cancellation.ThrowIfCancellationRequested();
         var model = Transcriber.SelectedModel(p);
-        var isParakeet = ModelCatalog.Get(model).IsParakeet;
-        var cuda = isParakeet ? Transcriber.ParakeetUsesCuda(p) : p.Engine != "FastCpu" && Transcriber.CudaEngineAvailable;
+        var catalogModel = ModelCatalog.Get(model);
+        var nextFamily = catalogModel.IsParakeet ? WorkerFamily.Parakeet
+            : catalogModel.IsTranscribeCpp ? WorkerFamily.Transcribe
+            : WorkerFamily.Whisper;
+        var cuda = nextFamily switch
+        {
+            WorkerFamily.Parakeet => Transcriber.ParakeetUsesCuda(p),
+            WorkerFamily.Transcribe => Transcriber.TranscribeUsesCuda(p),
+            _ => p.Engine != "FastCpu" && Transcriber.CudaEngineAvailable
+        };
         idleMinutes = p.ModelIdleMinutes;
         if (CleanupPending) throw new IOException("The previous model is still releasing memory. Use Unload now to retry cleanup.");
         var nextKey = model + (cuda ? ":cuda" : ":cpu");
@@ -143,32 +156,54 @@ internal sealed class ResidentModel
             var verified = await verifyModel(model, deadline.Token).ConfigureAwait(false);
             deadline.Token.ThrowIfCancellationRequested();
             if (!verified) throw new IOException("Install and verify the selected local model first.");
-            var originalExecutable = isParakeet ? ParakeetAssets.Executable(cuda) : Path.Combine(WhisperAssets.RuntimePath(cuda), "whisper-server.exe");
-            if (!File.Exists(originalExecutable)) throw new IOException("The resident local engine is missing. Repair the local runtime.");
-            if (isParakeet)
+            string originalExecutable;
+            string originalDir;
+            string executable;
+            if (nextFamily == WorkerFamily.Parakeet)
             {
+                originalExecutable = ParakeetAssets.Executable(cuda);
+                if (!File.Exists(originalExecutable)) throw new IOException("The resident local engine is missing. Repair the local runtime.");
                 if (!await ParakeetAssets.VerifyAsync(cuda, deadline.Token).ConfigureAwait(false)) throw new IOException("The Parakeet runtime failed integrity verification. Existing files were preserved.");
+                originalDir = Path.GetDirectoryName(originalExecutable)!;
+                var workerDir = Path.Combine(AppPaths.DataRoot, "workers", cuda ? "parakeet-cuda" : "parakeet-cpu");
+                executable = WorkerBranding.PathFor(originalExecutable, workerDir);
             }
-            else if (!await verifyWhisper(cuda, deadline.Token).ConfigureAwait(false))
+            else if (nextFamily == WorkerFamily.Transcribe)
             {
-                throw new IOException("The local Whisper runtime failed integrity verification. Existing files were preserved.");
+                originalDir = TranscribeAssets.RuntimePath(cuda);
+                originalExecutable = Path.Combine(AppContext.BaseDirectory, "Sona.SpeechWorker.exe");
+                if (!File.Exists(originalExecutable) || !TranscribeAssets.Present(cuda)) throw new IOException("The Qwen3-ASR engine or runtime is missing. Install it from Models first.");
+                if (!await TranscribeAssets.VerifyAsync(cuda, deadline.Token).ConfigureAwait(false)) throw new IOException("The Qwen3-ASR runtime failed integrity verification. Existing files were preserved.");
+                executable = originalExecutable;
+            }
+            else
+            {
+                originalExecutable = Path.Combine(WhisperAssets.RuntimePath(cuda), "whisper-server.exe");
+                if (!File.Exists(originalExecutable)) throw new IOException("The resident local engine is missing. Repair the local runtime.");
+                if (!await verifyWhisper(cuda, deadline.Token).ConfigureAwait(false)) throw new IOException("The local Whisper runtime failed integrity verification. Existing files were preserved.");
+                originalDir = Path.GetDirectoryName(originalExecutable)!;
+                var workerDir = Path.Combine(AppPaths.DataRoot, "workers", cuda ? "whisper-cuda" : "whisper-cpu");
+                executable = WorkerBranding.PathFor(originalExecutable, workerDir);
             }
             deadline.Token.ThrowIfCancellationRequested();
-            var originalDir = Path.GetDirectoryName(originalExecutable)!;
-            var workerDir = Path.Combine(AppPaths.DataRoot, "workers", isParakeet ? (cuda ? "parakeet-cuda" : "parakeet-cpu") : (cuda ? "whisper-cuda" : "whisper-cpu"));
-            var executable = WorkerBranding.PathFor(originalExecutable, workerDir);
             var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start(); var port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
             var capability = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-            parakeet = isParakeet; apiKey = isParakeet ? capability : null;
-            endpoint = new Uri(isParakeet ? $"http://127.0.0.1:{port}/" : $"http://127.0.0.1:{port}/{capability}/");
+            family = nextFamily;
+            apiKey = nextFamily is WorkerFamily.Parakeet or WorkerFamily.Transcribe ? capability : null;
+            endpoint = new Uri(nextFamily is WorkerFamily.Parakeet or WorkerFamily.Transcribe ? $"http://127.0.0.1:{port}/" : $"http://127.0.0.1:{port}/{capability}/");
             var info = new ProcessStartInfo(executable) { WorkingDirectory = originalDir };
             var existingPath = Environment.GetEnvironmentVariable("PATH");
             info.Environment["PATH"] = string.IsNullOrEmpty(existingPath) ? originalDir : originalDir + ";" + existingPath;
-            if (isParakeet)
+            if (nextFamily == WorkerFamily.Parakeet)
             {
                 foreach (var name in info.Environment.Keys.Where(n => n.StartsWith("NEMO_SPEECH_", StringComparison.OrdinalIgnoreCase)).ToArray()) info.Environment.Remove(name);
                 info.Environment["NEMO_SPEECH_HTTP_API_KEY"] = apiKey;
                 foreach (var arg in new[] { "serve", "--asr-model", Transcriber.Models.PathFor(model), "--device", cuda ? "cuda:0" : "cpu", "--host", "127.0.0.1", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture), "--no-ui", "--threads", "1", "--max-upload-mb", "8", "--read-timeout", "90", "--write-timeout", "90", "--asr.batching.enabled=false", "--asr.batching.max_batch_size", "1", "--asr.batching.state_arena_slots", "1" }) info.ArgumentList.Add(arg);
+            }
+            else if (nextFamily == WorkerFamily.Transcribe)
+            {
+                info.Environment["SONA_SPEECH_API_KEY"] = apiKey;
+                foreach (var arg in new[] { "--model", Transcriber.Models.PathFor(model), "--runtime-dir", originalDir, "--model-id", model, "--device", cuda ? "cuda:0" : "cpu", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture), "--threads", "4" }) info.ArgumentList.Add(arg);
             }
             else
             {
@@ -177,7 +212,8 @@ internal sealed class ResidentModel
             }
             Volatile.Write(ref usedCuda, 0);
             Volatile.Write(ref loadStage, (int)ModelLoadStage.Loading);
-            worker = new BoundedProcess(info, cuda || isParakeet ? 3072 : 1536);
+            var jobLimit = nextFamily == WorkerFamily.Whisper ? (cuda ? 3072 : 1536) : catalogModel.JobMemoryLimitMiB;
+            worker = new BoundedProcess(info, jobLimit);
             Volatile.Write(ref processId, worker.Process.Id);
             drainOutput = DrainAsync(worker.Process.StandardOutput, false);
             drainError = DrainAsync(worker.Process.StandardError, true);
@@ -188,15 +224,19 @@ internal sealed class ResidentModel
                 try
                 {
                     using var probe = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token); probe.CancelAfter(TimeSpan.FromSeconds(1));
-                    using var response = await http.GetAsync(new Uri(endpoint, isParakeet ? "ready" : "health"), probe.Token).ConfigureAwait(false);
+                    using var response = await http.GetAsync(new Uri(endpoint, nextFamily is WorkerFamily.Parakeet or WorkerFamily.Transcribe ? "ready" : "health"), probe.Token).ConfigureAwait(false);
                     if (response.IsSuccessStatusCode)
                     {
                         var healthBytes = await response.Content.ReadAsByteArrayAsync(probe.Token).ConfigureAwait(false);
                         try
                         {
-                            if (isParakeet)
+                            if (nextFamily == WorkerFamily.Parakeet)
                             {
                                 if (SpeechProtocol.ParakeetReady(healthBytes, cuda)) break;
+                            }
+                            else if (nextFamily == WorkerFamily.Transcribe)
+                            {
+                                if (SpeechProtocol.TranscribeWorkerReady(healthBytes, model, cuda)) break;
                             }
                             else
                             {
@@ -210,7 +250,7 @@ internal sealed class ResidentModel
                 catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !deadline.IsCancellationRequested) { }
                 await Task.Delay(80, deadline.Token).ConfigureAwait(false);
             }
-            if (isParakeet)
+            if (nextFamily == WorkerFamily.Parakeet)
             {
                 using var versionReply = await http.GetAsync(new Uri(endpoint, "version"), deadline.Token).ConfigureAwait(false);
                 using var inventoryRequest = Request(HttpMethod.Get, "v1/models");
@@ -218,8 +258,12 @@ internal sealed class ResidentModel
                 if (!versionReply.IsSuccessStatusCode || !inventoryReply.IsSuccessStatusCode) throw new IOException("Parakeet runtime identity could not be confirmed.");
                 var versionBytes = await versionReply.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
                 var inventoryBytes = await inventoryReply.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
-                try { if (!SpeechProtocol.ParakeetIdentity(versionBytes, inventoryBytes)) throw new IOException("Parakeet returned an unexpected runtime or loaded model."); }
+                try { if (!SpeechProtocol.ParakeetIdentity(versionBytes, inventoryBytes, model)) throw new IOException("Parakeet returned an unexpected runtime or loaded model."); }
                 finally { Array.Clear(versionBytes); Array.Clear(inventoryBytes); }
+                Volatile.Write(ref usedCuda, cuda ? 1 : 0);
+            }
+            else if (nextFamily == WorkerFamily.Transcribe)
+            {
                 Volatile.Write(ref usedCuda, cuda ? 1 : 0);
             }
             else if (cuda && Volatile.Read(ref usedCuda) == 0) throw new IOException("The resident engine did not confirm CUDA. Select CPU or repair its runtime.");
@@ -242,7 +286,7 @@ internal sealed class ResidentModel
     private HttpRequestMessage Request(HttpMethod method, string path)
     {
         var request = new HttpRequestMessage(method, new Uri(endpoint!, path));
-        if (parakeet) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
+        if (family is WorkerFamily.Parakeet or WorkerFamily.Transcribe) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
         return request;
     }
     private async Task DrainAsync(StreamReader reader, bool detectCuda)
@@ -279,7 +323,7 @@ internal sealed class ResidentModel
         if (prior != null) prior.Dispose();
         try { await Task.WhenAll(drainOutput, drainError).WaitAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false); }
         catch (TimeoutException ex) { throw new IOException("The previous model's output is still closing. Retry Unload now.", ex); }
-        worker = null; Volatile.Write(ref loaded, null); Volatile.Write(ref processId, 0); key = null; endpoint = null; apiKey = null; parakeet = false;
+        worker = null; Volatile.Write(ref loaded, null); Volatile.Write(ref processId, 0); key = null; endpoint = null; apiKey = null; family = WorkerFamily.Whisper;
         Volatile.Write(ref cleanupPending, false);
     }
 }

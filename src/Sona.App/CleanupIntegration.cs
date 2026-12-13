@@ -27,17 +27,28 @@ public partial class MainWindow
     private void RefreshCleanupChoices()
     {
         CleanupEnabled.IsChecked = preferences.CleanupEnabled;
+        Choose(CleanupModelChoice, preferences.CleanupModel);
         Choose(CleanupModeChoice, preferences.CleanupMode);
         Choose(CleanupToneChoice, preferences.CleanupTone); Choose(CleanupEngineChoice, preferences.CleanupEngine);
         Choose(CleanupIdleChoice, preferences.CleanupIdleMinutes.ToString());
+        if (CleanupInstructionsBox != null) CleanupInstructionsBox.Text = preferences.CleanupInstructions;
+        RefreshCleanupModelDescription();
+    }
+    private void RefreshCleanupModelDescription()
+    {
+        if (CleanupModelDescription == null || CleanupModelChoice?.SelectedItem is not ComboBoxItem item) return;
+        var model = CleanupModelCatalog.Resolve((string)item.Tag);
+        CleanupModelDescription.Text = $"{model.Name} · {model.SizeLabel} · {model.License} · {model.Description} ({model.Measurements})";
     }
     private void ReadCleanupPreferences(Preferences next)
     {
         next.CleanupEnabled = CleanupEnabled.IsChecked == true;
+        if (CleanupModelChoice?.SelectedItem is ComboBoxItem modelItem) next.CleanupModel = (string)modelItem.Tag;
         next.CleanupMode = (string)((ComboBoxItem)CleanupModeChoice.SelectedItem).Tag;
         next.CleanupTone = (string)((ComboBoxItem)CleanupToneChoice.SelectedItem).Tag;
         next.CleanupEngine = (string)((ComboBoxItem)CleanupEngineChoice.SelectedItem).Tag;
         next.CleanupIdleMinutes = int.Parse((string)((ComboBoxItem)CleanupIdleChoice.SelectedItem).Tag);
+        next.CleanupInstructions = AppModes.CleanInstructions(CleanupInstructionsBox?.Text);
     }
     private int cleanupExpiryInFlight;
     private void InitializeCleanup()
@@ -57,11 +68,12 @@ public partial class MainWindow
     {
         var resident = preferences.CleanupIdleMinutes == 0 ? " · stays loaded until you quit" : "";
         var measured = cleanupModel.LastLoadSeconds is double seconds ? $" · last load {seconds:0.0} s" : "";
+        var loadedName = cleanupModel.LoadedModelId is { } id ? CleanupModelCatalog.Resolve(id).Name + " · " : "";
         CleanupMemory.Text = cleanupModel.CleanupPending ? "Cleanup memory is still releasing. Try Unload cleanup model."
-            : cleanupModel.LoadedBackend == "GPU" ? $"Loaded on GPU / VRAM · NVIDIA CUDA · {cleanupModel.ModelVramMiB:0} MiB model weights" + measured + resident
-            : cleanupModel.LoadedBackend == "CPU" ? "Loaded on CPU / system RAM" + measured + resident
+            : cleanupModel.LoadedBackend == "GPU" ? $"Loaded on GPU / VRAM · {loadedName}NVIDIA CUDA · {cleanupModel.ModelVramMiB:0} MiB model weights" + measured + resident
+            : cleanupModel.LoadedBackend == "CPU" ? $"Loaded on CPU / system RAM · {loadedName}" + measured.TrimStart(' ', '·') + resident
             : cleanupModel.AvailableFor(preferences) ? "Installed · not loaded in memory"
-            : "Set up the selected backend to download the local model and runtime.";
+            : "Set up the selected model and backend to download the local model and runtime.";
     }
     private bool cleanupWarming;
     private Task WarmAllSelectedAsync()
@@ -86,22 +98,23 @@ public partial class MainWindow
         catch (Exception ex) when (ex is IOException or TimeoutException or System.ComponentModel.Win32Exception) { CleanupResult.Text = "Cleanup model could not load. Choose CPU / RAM or check the installed GPU backend."; }
         finally { cleanupWarming = false; if (!shutdownPending) { RefreshCleanupStatus(); RefreshSettingsActions(); } }
     }
-    private async Task<PolishedText> PolishAsync(string original, CancellationToken token, string? appName = null, Preferences? settings = null)
+    private async Task<PolishedText> PolishAsync(string original, CancellationToken token, string? appName = null, Preferences? settings = null, string? activeInstructions = null)
     {
         token.ThrowIfCancellationRequested();
         // A per-app mode supplies a session-scoped copy; ordinary dictation uses the
         // committed preferences exactly as before.
         var active = settings ?? preferences;
+        var instructions = activeInstructions ?? sessionMode?.Instructions;
         var fallback = TextPipeline.Apply(original, active);
         var snippet = active.Snippets.Any(s => s.Trigger.Trim().Equals(original.Trim().TrimEnd('.', '!', '?'), StringComparison.OrdinalIgnoreCase));
         if (!active.CleanupEnabled || active.Style == "Verbatim" || snippet) return new(fallback, false);
-        if (CleanupPolicy.SkipModel(original, active)) { CleanupResult.Text = "Auto: this short sentence is already formatted. Basic cleanup was used."; return new(fallback, false); }
+        if (CleanupPolicy.SkipModel(original, active, instructions)) { CleanupResult.Text = "Auto: this short sentence is already formatted. Basic cleanup was used."; return new(fallback, false); }
         if (arguments.Contains("--test-ui") && CleanupForTests != null) return new(await WithModelProgressAsync(() => CleanupForTests(original, token), ModelPurpose.Cleanup, token), true);
         if (!cleanupModel.AvailableFor(active)) { CleanupResult.Text = "Local cleanup is not ready. Basic cleanup was used."; return new(fallback, false); }
         Status.Text = "Polishing your draft"; StatusDetail.Text = "Cleaning up locally. Esc still cancels."; overlay.Update("Polishing", "Esc cancels");
         try
         {
-            var result = await CleanupProcessor.RunAsync(original, active, appName ?? Insertion.AppName(target), (prompt, ct) => WithModelProgressAsync(() => cleanupModel.RunAsync(prompt, preferences, ct), ModelPurpose.Cleanup, ct), token);
+            var result = await CleanupProcessor.RunPreparedAsync(original, active, appName ?? Insertion.AppName(target), (req, ct) => WithModelProgressAsync(() => cleanupModel.RunAsync(req, active, ct), ModelPurpose.Cleanup, ct), token, instructions);
             CleanupResult.Text = result.Outcome switch
             {
                 "polished" => "Text polished locally. Use original restores the transcript.",
@@ -113,18 +126,53 @@ public partial class MainWindow
         }
         finally { RefreshCleanupStatus(); }
     }
+    private async void RePolish_Click(object sender, RoutedEventArgs e)
+    {
+        if (SettingsBusy) { StatusDetail.Text = "Finish the current operation before re-polishing."; return; }
+        var source = !string.IsNullOrWhiteSpace(Original.Text) ? Original.Text : Draft.Text;
+        if (string.IsNullOrWhiteSpace(source)) return;
+        processing = true;
+        cancellation?.Dispose(); cancellation = new();
+        RefreshSettingsActions(); UpdateDraftButtons();
+        try
+        {
+            var active = ReadGeneralPreferences();
+            active.Normalize();
+            if (!active.CleanupEnabled) { StatusDetail.Text = "Enable local text cleanup in Settings to re-polish drafts."; return; }
+            if (!cleanupModel.AvailableFor(active)) { StatusDetail.Text = "Set up the selected cleanup model in Settings first."; return; }
+            Status.Text = "Re-polishing draft";
+            var polished = await PolishAsync(source, cancellation.Token, activeApplication?.Current?.Name ?? "Sona", active, sessionMode?.Instructions ?? "");
+            rendering = true;
+            Draft.Text = polished.Text;
+            rendering = false;
+            session?.Edit(polished.Text);
+            reviewBaseline = polished.Text;
+            UpdateDraftButtons();
+            UpdateDraftStats();
+            Status.Text = polished.Applied ? "Draft re-polished" : "Basic cleanup applied";
+            StatusDetail.Text = polished.Applied
+                ? $"Re-polished locally with {CleanupModelCatalog.Resolve(active.CleanupModel).Name}. Original stays preserved below."
+                : "Used rule cleanup cleanly while preserving protected terms.";
+        }
+        catch (OperationCanceledException) { Status.Text = "Cancelled"; StatusDetail.Text = "Previous draft preserved."; }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.Text.Json.JsonException)
+        { Status.Text = "Re-polish unavailable"; StatusDetail.Text = ex.Message; }
+        finally { processing = false; RefreshSettingsActions(); UpdateDraftButtons(); }
+    }
     private async void InstallCleanup_Click(object sender, RoutedEventArgs e)
     {
         if (SettingsBusy) { CleanupResult.Text = "Finish the current operation first."; return; }
-        cleanupInstallOperation = InstallCleanupAsync((string)((ComboBoxItem)CleanupEngineChoice.SelectedItem).Tag); await cleanupInstallOperation;
+        var modelId = CleanupModelChoice?.SelectedItem is ComboBoxItem item ? (string)item.Tag : preferences.CleanupModel;
+        cleanupInstallOperation = InstallCleanupAsync((string)((ComboBoxItem)CleanupEngineChoice.SelectedItem).Tag, modelId); await cleanupInstallOperation;
     }
-    private async Task InstallCleanupAsync(string engine)
+    private async Task InstallCleanupAsync(string engine, string? modelId = null)
     {
         cleanupInstalling = true; cleanupPercent = 0; cleanupOutcome = "installing";
         cleanupInstallCancellation?.Dispose(); cleanupInstallCancellation = new(); InstallCleanupButton.IsEnabled = false;
         RefreshSettingsActions();
-        var progress = new Progress<int>(p => { cleanupPercent = p; CleanupResult.Text = $"Setting up local cleanup: {p}%"; });
-        try { await CleanupAssets.RetryCleanupAsync(); await CleanupAssets.InstallAsync(engine, progress, cleanupInstallCancellation.Token); cleanupPercent = 100; cleanupOutcome = "installed"; CleanupResult.Text = "Setup verified. Enable cleanup and Save preferences to use it."; }
+        var model = CleanupModelCatalog.Resolve(modelId ?? preferences.CleanupModel);
+        var progress = new Progress<int>(p => { cleanupPercent = p; CleanupResult.Text = $"Setting up {model.Name}: {p}%"; });
+        try { await CleanupAssets.RetryCleanupAsync(); await CleanupAssets.InstallAsync(engine, model.Id, progress, cleanupInstallCancellation.Token); cleanupPercent = 100; cleanupOutcome = "installed"; CleanupResult.Text = $"{model.Name} setup verified. Save preferences to apply if changed."; }
         catch (OperationCanceledException) { cleanupOutcome = "cancelled"; CleanupResult.Text = "Setup cancelled. Existing installed assets were preserved."; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException)
         { cleanupOutcome = "failed"; CleanupResult.Text = "Setup could not finish. Existing files were preserved. Check connection and disk space."; }

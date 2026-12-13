@@ -13,19 +13,23 @@ internal static class ProfessionalChecks
         check(AppModes.Resolve([new AppMode("Codex", "Verbatim", "casual")], []) == null && AppModes.Resolve(null, ["codex"]) == null, "Missing identities or rules resolve to the default mode");
         check(AppModes.Resolve([new AppMode("OpenAI.ChatGPT_2p2nqsd0c76g0", "Clean", "formal")], ["openai.chatgpt_2p2nqsd0c76g0"]) != null, "Per-app mode matches a packaged app identity");
         check(!AppModes.ValidName(" ") && !AppModes.ValidName(new string('a', 161)) && !AppModes.ValidName("code\nx"), "Per-app rule names are bounded and control characters are rejected");
-        check(AppModes.ValidStyle("Verbatim") && !AppModes.ValidStyle("Bogus") && AppModes.ValidTone("very casual") && !AppModes.ValidTone("loud"), "Per-app rules accept only the supported styles and tones");
+        check(AppModes.ValidStyle("Verbatim") && !AppModes.ValidStyle("Bogus") && AppModes.ValidTone("very casual") && AppModes.ValidTone("prompt") && !AppModes.ValidTone("loud"), "Per-app rules accept only the supported styles and tones including AI Prompt");
 
         var normalized = new Preferences
         {
+            CleanupModel = "unknown-model",
+            CleanupInstructions = new string('x', 620) + "\r\nline2",
             AppModes =
             [
-                null!, new AppMode(" ", "Clean", "formal"), new AppMode("Codex", "Bogus", "formal"),
-                new AppMode("codex", "Notes", "casual"), new AppMode("Discord", "Notes", "nonsense")
+                null!, new AppMode(" ", "Clean", "formal"), new AppMode("Codex", "Bogus", "formal", "  keep\0clean  "),
+                new AppMode("codex", "Notes", "casual"), new AppMode("Discord", "Notes", "nonsense"), new AppMode("Antigravity", "Clean", "prompt", new string('a', 550))
             ]
         };
         normalized.Normalize();
-        check(normalized.AppModes.Count == 2 && normalized.AppModes[0] == new AppMode("Codex", "Clean", "formal"), "Saved per-app rules normalize invalid styles, tones and duplicate names");
+        check(normalized.CleanupModel == CleanupModelCatalog.DefaultId && normalized.CleanupInstructions.Length <= 500 && !normalized.CleanupInstructions.Any(c => char.IsControl(c) && c != '\n'), "Unknown cleanup model falls back safely and custom instructions stay bounded and sanitized");
+        check(normalized.AppModes.Count == 3 && normalized.AppModes[0] == new AppMode("Codex", "Clean", "formal", "keepclean"), "Saved per-app rules normalize invalid styles, tones, control characters and duplicate names");
         check(normalized.AppModes[1] == new AppMode("Discord", "Notes", "formal"), "Invalid cleanup tone falls back to the polished default");
+        check(normalized.AppModes[2].Tone == "prompt" && normalized.AppModes[2].Instructions.Length == 500, "AI Prompt tone and bounded per-app instructions persist cleanly");
 
         var longList = new Preferences { AppModes = Enumerable.Range(0, 30).Select(index => new AppMode("App" + index, "Clean", "formal")).ToList() };
         longList.Normalize();
@@ -34,10 +38,10 @@ internal static class ProfessionalChecks
         var roundTripPath = Path.Combine(Path.GetTempPath(), "sona-modes-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
-            var stored = new Preferences { OnboardingDismissed = true, AppModes = [new AppMode("Codex", "Verbatim", "casual")] };
+            var stored = new Preferences { OnboardingDismissed = true, CleanupModel = "qwen3.5-4b", CleanupInstructions = "Prefer concise sentences", RecordingDisplay = "Island", AppModes = [new AppMode("Codex", "Verbatim", "casual"), new AppMode("Antigravity", "Clean", "prompt", "Use markdown backticks for paths")] };
             stored.Save(roundTripPath);
             var loaded = Preferences.Load(roundTripPath);
-            check(loaded.AppModes.Single() == new AppMode("Codex", "Verbatim", "casual") && loaded.OnboardingDismissed, "Per-app modes and welcome dismissal persist across relaunch");
+            check(loaded.AppModes.Count == 2 && loaded.AppModes[1].Instructions == "Use markdown backticks for paths" && loaded.OnboardingDismissed && loaded.CleanupModel == "qwen3.5-4b" && loaded.CleanupInstructions == "Prefer concise sentences" && loaded.RecordingDisplay == "Island", "Per-app modes, cleanup model, instructions, overlay display and welcome dismissal persist across relaunch");
         }
         finally { File.Delete(roundTripPath); }
 

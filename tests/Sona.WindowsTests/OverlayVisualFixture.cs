@@ -38,7 +38,7 @@ internal static class OverlayVisualFixture
                         ThemeManager.Apply("amethyst");
                         typeof(ThemeManager).GetMethod("ApplyMaterialResources", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, [true]);
                         Check(app.Resources["OverlaySurface"] is LinearGradientBrush overlayMaterial && overlayMaterial.GradientStops.All(stop => stop.Color.A == 192), "Controlled native-glass resource branch preserves the independent translucent overlay");
-                        foreach (var display in new[] { "Panel", "Capsule" })
+                        foreach (var display in new[] { "Panel", "Capsule", "Island", "Wavebar" })
                         {
                             var overlay = new Overlay();
                             try
@@ -49,8 +49,9 @@ internal static class OverlayVisualFixture
                                 untargeted.Observe(new((nint)1, 10, "Discord", 0)); untargeted.Begin(null, "No focused text field");
                                 Check(untargeted.Destination == null && untargeted.Label == "Draft only · Discord", display + " can identify the active app outside an editable field without inventing an insertion target");
                                 overlay.UpdateTarget("No focused text field"); overlay.UpdateAppIcon(ApplicationIconCache.DefaultIcon); Layout((Border)overlay.FindName("Shell"), overlay.Width);
-                                var neutral = (TextBlock)overlay.FindName(display == "Panel" ? "PanelTarget" : "CapsuleTarget");
-                                Check(neutral.Text == "" && neutral.Visibility == Visibility.Collapsed && ReferenceEquals(overlay.ActiveAppIcon, ApplicationIconCache.DefaultIcon), display + " unknown or non-editable destination is visually quiet with a neutral icon");
+                                if (overlay.FindName(display + "Target") is TextBlock neutral)
+                                    Check(neutral.Text == "" && neutral.Visibility == Visibility.Collapsed, display + " unknown or non-editable destination is visually quiet");
+                                Check(ReferenceEquals(overlay.ActiveAppIcon, ApplicationIconCache.DefaultIcon), display + " neutral state uses default icon");
                                 Capture((Border)overlay.FindName("Shell"), display.ToLowerInvariant() + "-neutral.png", overlay.Width);
                                 overlay.UpdateTarget("Discord");
                                 foreach (var process in System.Diagnostics.Process.GetProcessesByName("Discord"))
@@ -67,12 +68,16 @@ internal static class OverlayVisualFixture
                                 for(var frame=0;frame<160;frame++) animate.Invoke(overlay,[null,EventArgs.Empty]);
                                 Check(Overlay.MapLevel(0) == 0 && Overlay.MapLevel(.002) == 0 && Overlay.MapLevel(double.NaN) == 0, display + " silence and invalid levels stay flat");
                                 Check(Overlay.MapLevel(.02) < Overlay.MapLevel(.05) && Overlay.MapLevel(.05) < Overlay.MapLevel(.12) && Overlay.MapLevel(.12) < 1, display + " ordinary speech levels retain distinct amplitudes without early saturation");
-                                Check(((TextBlock)overlay.FindName(display + "Label")).Text == "Recording" && ((Ellipse)overlay.FindName(display + "RecordingDot")).Visibility == Visibility.Visible, display + " explicitly identifies recording with a dot and label");
-                                var stopButton = (Button)overlay.FindName(display + "Stop");
-                                Check(ReferenceEquals(((Rectangle)stopButton.Content).Fill, app.Resources["Ink"]), display + " Stop stays neutral so red is reserved for recording");
-                                var stopCount = 0; overlay.StopRequested += () => stopCount++;
-                                ((Button)overlay.FindName(display + "Stop")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                                Check(stopCount == 1, display + " square Stop invokes stop exactly once");
+                                Check(((Ellipse)overlay.FindName(display + "RecordingDot")).Visibility == Visibility.Visible, display + " explicitly identifies recording with a dot");
+                                if (display is "Panel" or "Capsule")
+                                    Check(((TextBlock)overlay.FindName(display + "Label")).Text == "Recording", display + " explicitly shows the Recording label");
+                                if (overlay.FindName(display + "Stop") is Button stopButton)
+                                {
+                                    Check(ReferenceEquals(((Rectangle)stopButton.Content).Fill, app.Resources["Ink"]), display + " Stop stays neutral so red is reserved for recording");
+                                    var stopCount = 0; overlay.StopRequested += () => stopCount++;
+                                    stopButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                                    Check(stopCount == 1, display + " square Stop invokes stop exactly once");
+                                }
                                 overlay.UpdateTranscript("", "");
                                 var shell = (Border)overlay.FindName("Shell");
                                 Check(System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(shell) != null, display + " shell provides a UI Automation peer");
@@ -91,13 +96,13 @@ internal static class OverlayVisualFixture
                                 Check(live.ActualHeight <= 36 && live.Text.Length <= 240, display + " live tail is bounded to two readable lines");
                                 Check(Descendants(shell).OfType<ScrollViewer>().All(scroll => scroll.Visibility == Visibility.Collapsed), display + " live transcript needs no scroll bar");
                                 var review = (Button)overlay.FindName("ReviewDraft");
-                                Check(display == "Capsule" ? review.Visibility == Visibility.Collapsed : review.ActualHeight >= 26 && review.Visibility == Visibility.Visible, display + (display == "Capsule" ? " omits Open draft to keep the capsule focused" : " preserves an explicit Open draft action"));
+                                Check(display != "Panel" ? review.Visibility == Visibility.Collapsed : review.ActualHeight >= 26 && review.Visibility == Visibility.Visible, display + (display != "Panel" ? " omits Open draft to keep compact overlays focused" : " preserves an explicit Open draft action"));
                                 Capture(shell, display.ToLowerInvariant() + "-live.png", overlay.Width);
                                 Capture(shell, display.ToLowerInvariant() + "-on-white.png", overlay.Width, Brushes.White);
                                 Capture(shell, display.ToLowerInvariant() + "-on-dark.png", overlay.Width, new SolidColorBrush(Color.FromRgb(20, 20, 24)));
                                 overlay.Update("Preparing your draft", "Transcribing locally"); Layout(shell, overlay.Width);
                                 Check(((Ellipse)overlay.FindName(display + "RecordingDot")).Visibility == Visibility.Collapsed, display + " processing never retains a recording indicator");
-                                var busyName = display == "Panel" ? "PanelBusy" : "CapsuleBusy";
+                                var busyName = display + "Busy";
                                 Check(overlay.FindName(busyName) is ProgressBar { Visibility: Visibility.Visible }, display + " gives processing a truthful busy indicator");
                                 Capture(shell, display.ToLowerInvariant() + "-busy.png", overlay.Width);
                                 var before = shell.ActualHeight;

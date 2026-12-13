@@ -112,7 +112,8 @@ public sealed partial class Insertion
         // focus remains elsewhere. A controls relationship alone is not proof
         // of keyboard ownership, so never promote a suggestion to its controller.
         if (field.ControlTypeId == ControlType.ListItem.Id) return Result(TargetCaptureStatus.SuggestionFocused);
-        if (field.ControlTypeId != ControlType.Edit.Id && field.ControlTypeId != ControlType.Document.Id && !(field.ControlTypeId == ControlType.ComboBox.Id && field.ReadOnly == false))
+        var writableRichControl = (field.ControlTypeId == ControlType.ComboBox.Id || field.ControlTypeId == ControlType.Custom.Id || field.ControlTypeId == ControlType.Group.Id) && field.ReadOnly == false;
+        if (field.ControlTypeId != ControlType.Edit.Id && field.ControlTypeId != ControlType.Document.Id && !writableRichControl)
             return Result(TargetCaptureStatus.UnsupportedControl);
         if (field.ReadOnly == true) return Result(TargetCaptureStatus.ReadOnlyField);
         // Hosted providers retain their own identity and the HWND owner's PID.

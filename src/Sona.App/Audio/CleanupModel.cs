@@ -16,11 +16,12 @@ internal sealed class CleanupModel
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly HttpClient http = new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
     private readonly TimeProvider clock;
-    private readonly Func<string, CancellationToken, Task<bool>> verifyAssets;
+    private readonly Func<string, string, CancellationToken, Task<bool>> verifyAssets;
     private BoundedProcess? worker;
     private Uri? endpoint;
     private string? capability;
     private string? loadedBackend;
+    private string? loadedModelId;
     private int processId;
     private bool cleanupPending;
     private Task drainOutput = Task.CompletedTask, drainError = Task.CompletedTask;
@@ -37,25 +38,36 @@ internal sealed class CleanupModel
     // Measured duration of the most recent real cold load. Null until one happens.
     public double? LastLoadSeconds { get; private set; }
     public CleanupModel(TimeProvider? clock = null, Func<string, CancellationToken, Task<bool>>? verifyAssets = null)
+        : this(clock, verifyAssets == null ? null : (engine, _, ct) => verifyAssets(engine, ct)) { }
+    public CleanupModel(TimeProvider? clock, Func<string, string, CancellationToken, Task<bool>>? verifyAssets)
     {
         this.clock = clock ?? TimeProvider.System;
-        this.verifyAssets = verifyAssets ?? CleanupAssets.VerifyAsync;
+        this.verifyAssets = verifyAssets ?? ((engine, modelId, ct) => CleanupAssets.VerifyAsync(engine, modelId, ct));
     }
     public string? LoadedBackend => Volatile.Read(ref loadedBackend);
+    public string? LoadedModelId => Volatile.Read(ref loadedModelId);
     public int? ProcessId => Volatile.Read(ref processId) is var id && id > 0 ? id : null;
     public bool CleanupPending => Volatile.Read(ref cleanupPending);
     public double? ModelVramMiB => LoadedBackend == "GPU" && Volatile.Read(ref modelVramMiB) is var mib && double.IsFinite(mib) ? mib : null;
-    public bool AvailableFor(Preferences p) => CleanupAssets.Available(p.CleanupEngine);
+    public bool AvailableFor(Preferences p) => CleanupAssets.Available(p.CleanupEngine, p.CleanupModel);
 
     public async Task WarmAsync(Preferences p, CancellationToken token)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
-        try { if (!p.CleanupEnabled) await ReleaseAsync().ConfigureAwait(false); else await EnsureAsync(p, token).ConfigureAwait(false); }
+        try { if (!p.CleanupEnabled) await ReleaseAsync().ConfigureAwait(false); else await EnsureAsync(p, p.CleanupModel, token).ConfigureAwait(false); }
         finally { gate.Release(); }
     }
     public Task ReconcileAsync(Preferences p, CancellationToken token) => WarmAsync(p, token);
 
-    public async Task<string> RunAsync(string prompt, Preferences p, CancellationToken token)
+    public Task<string> RunAsync(string prompt, Preferences p, CancellationToken token) =>
+        RunCompletionCoreAsync(prompt, p.CleanupModel, p, token);
+
+    public Task<string> RunAsync(ProtectedCleanup prepared, Preferences p, CancellationToken token) =>
+        prepared.UsesChatApi
+            ? RunChatCoreAsync(prepared, p, token)
+            : RunCompletionCoreAsync(prepared.Prompt, prepared.ModelId, p, token);
+
+    private async Task<string> RunCompletionCoreAsync(string prompt, string modelId, Preferences p, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(prompt) || prompt.Length > 24000) throw new IOException("Cleanup prompt exceeds its safe limit.");
         await gate.WaitAsync(token).ConfigureAwait(false);
@@ -64,7 +76,7 @@ internal sealed class CleanupModel
             try
             {
                 if (!p.CleanupEnabled) { await ReleaseAsync().ConfigureAwait(false); throw new IOException("Local cleanup is disabled."); }
-                await EnsureAsync(p, token).ConfigureAwait(false);
+                await EnsureAsync(p, modelId, token).ConfigureAwait(false);
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(20));
                 // Reserve output space in the fixed 4096-token context rather
                 // than allowing llama.cpp to silently truncate the input.
@@ -91,6 +103,64 @@ internal sealed class CleanupModel
         finally { gate.Release(); }
     }
 
+    private async Task<string> RunChatCoreAsync(ProtectedCleanup prepared, Preferences p, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(prepared.UserPrompt) || prepared.SystemPrompt.Length + prepared.UserPrompt.Length > 24000)
+            throw new IOException("Cleanup prompt exceeds its safe limit.");
+        await gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            try
+            {
+                if (!p.CleanupEnabled) { await ReleaseAsync().ConfigureAwait(false); throw new IOException("Local cleanup is disabled."); }
+                await EnsureAsync(p, prepared.ModelId, token).ConfigureAwait(false);
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(25));
+                var response = await PostAsync("v1/chat/completions", new
+                {
+                    model = prepared.ModelId,
+                    messages = new object[]
+                    {
+                        new { role = "system", content = prepared.SystemPrompt },
+                        new { role = "user", content = prepared.UserPrompt }
+                    },
+                    temperature = 0,
+                    max_tokens = 1536,
+                    cache_prompt = false,
+                    seed = 1,
+                    stream = false,
+                    chat_template_kwargs = new { enable_thinking = false }
+                }, deadline.Token).ConfigureAwait(false);
+                try { var result = ParseChatResponse(response); lastUse = clock.GetTimestamp(); return result; }
+                finally { Array.Clear(response); }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or JsonException or IOException or InvalidOperationException)
+            {
+                await ReleaseAsync().ConfigureAwait(false);
+                if (ex is OperationCanceledException && !token.IsCancellationRequested) throw new IOException("Local cleanup reached its time limit. Rule cleanup remains available.", ex);
+                if (ex is HttpRequestException or JsonException or InvalidOperationException) throw new IOException("Local cleanup failed. Rule cleanup remains available.", ex);
+                throw;
+            }
+        }
+        finally { gate.Release(); }
+    }
+
+    internal static string ParseChatResponse(byte[] bytes)
+    {
+        if (bytes.Length > 1024 * 1024) throw new IOException("Cleanup response exceeds its limit.");
+        using var json = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 16 });
+        var root = json.RootElement;
+        if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
+            throw new IOException("Cleanup response is invalid.");
+        var choice = choices[0];
+        if (choice.TryGetProperty("finish_reason", out var reason) && reason.ValueKind == JsonValueKind.String && reason.GetString() is not ("stop" or null))
+            throw new IOException("Cleanup response was truncated before finishing.");
+        if (!choice.TryGetProperty("message", out var msg) || !msg.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String)
+            throw new IOException("Cleanup response is missing message content.");
+        var text = content.GetString() ?? "";
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 6000) throw new IOException("Cleanup result is empty or exceeds its limit.");
+        return text.Trim();
+    }
+
     internal static string ParseResponse(byte[] bytes)
     {
         if (bytes.Length > 1024 * 1024) throw new IOException("Cleanup response exceeds its limit.");
@@ -111,13 +181,14 @@ internal sealed class CleanupModel
         return text.Trim();
     }
 
-    private async Task EnsureAsync(Preferences p, CancellationToken token)
+    private async Task EnsureAsync(Preferences p, string? requestedModelId, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        var model = CleanupModelCatalog.Resolve(requestedModelId ?? p.CleanupModel);
         var backend = CleanupAssets.ResolveBackend(p.CleanupEngine);
         idleMinutes = Math.Clamp(p.CleanupIdleMinutes, 0, 240);
         if (CleanupPending) throw new IOException("Cleanup memory is still releasing. Retry Unload now.");
-        if (worker != null && loadedBackend == backend && !worker.Process.HasExited) { lastUse = clock.GetTimestamp(); return; }
+        if (worker != null && loadedBackend == backend && loadedModelId == model.Id && !worker.Process.HasExited) { lastUse = clock.GetTimestamp(); return; }
         await ReleaseAsync().ConfigureAwait(false);
         loadStartedAt = clock.GetTimestamp();
         LastLoadSeconds = null;
@@ -125,7 +196,7 @@ internal sealed class CleanupModel
         try
         {
             Volatile.Write(ref loadStage, (int)ModelLoadStage.Verifying);
-            if (!await verifyAssets(p.CleanupEngine, deadline.Token).ConfigureAwait(false)) throw new IOException("Install and verify the local cleanup model and runtime first.");
+            if (!await verifyAssets(p.CleanupEngine, model.Id, deadline.Token).ConfigureAwait(false)) throw new IOException("Install and verify the local cleanup model and runtime first.");
             var directory = CleanupAssets.RuntimePath(backend);
             var socket = new TcpListener(IPAddress.Loopback, 0); socket.Start(); var port = ((IPEndPoint)socket.LocalEndpoint).Port; socket.Stop();
             endpoint = new Uri($"http://127.0.0.1:{port}/");
@@ -135,11 +206,12 @@ internal sealed class CleanupModel
             // the loader search path.
             var executable = WorkerBranding.PathFor(Path.Combine(directory, "llama-server.exe"), Path.Combine(AppPaths.DataRoot, "workers"));
             var info = new ProcessStartInfo(executable) { WorkingDirectory = directory };
-            foreach (var arg in new[] { "-m", CleanupAssets.ModelPath, "-c", "4096", "-np", "1", "-t", "6", "-tb", "6", "-ngl", backend == "GPU" ? "99" : "0", "--host", "127.0.0.1", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture), "--api-key", capability, "--log-verbosity", backend == "GPU" ? "4" : "3" }) info.ArgumentList.Add(arg);
+            foreach (var arg in new[] { "-m", CleanupAssets.ModelPathFor(model.Id), "-c", "4096", "-np", "1", "-t", "6", "-tb", "6", "-ngl", backend == "GPU" ? "99" : "0", "--host", "127.0.0.1", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture), "--api-key", capability, "--log-verbosity", backend == "GPU" ? "4" : "3" }) info.ArgumentList.Add(arg);
             Volatile.Write(ref cudaOffload, 0); Volatile.Write(ref cudaBuffer, 0);
             Volatile.Write(ref modelVramMiB, double.NaN);
             Volatile.Write(ref loadStage, (int)ModelLoadStage.Loading);
-            worker = new BoundedProcess(info, backend == "GPU" ? 3072 : 1536);
+            var jobLimit = backend == "GPU" ? model.JobMemoryLimitMiB : (model.Id == CleanupModelCatalog.DefaultId ? 1536 : model.JobMemoryLimitMiB);
+            worker = new BoundedProcess(info, jobLimit);
             Volatile.Write(ref processId, worker.Process.Id);
             drainOutput = DrainAsync(worker.Process.StandardOutput, false);
             drainError = DrainAsync(worker.Process.StandardError, backend == "GPU");
@@ -167,7 +239,10 @@ internal sealed class CleanupModel
                 catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !deadline.IsCancellationRequested) { }
                 await Task.Delay(80, deadline.Token).ConfigureAwait(false);
             }
-            token.ThrowIfCancellationRequested(); Volatile.Write(ref loadedBackend, backend); lastUse = clock.GetTimestamp();
+            token.ThrowIfCancellationRequested();
+            Volatile.Write(ref loadedBackend, backend);
+            Volatile.Write(ref loadedModelId, model.Id);
+            lastUse = clock.GetTimestamp();
             LastLoadSeconds = Math.Max(0, clock.GetElapsedTime(loadStartedAt).TotalSeconds);
         }
         catch (Exception ex)
@@ -266,7 +341,7 @@ internal sealed class CleanupModel
         if (worker != null) worker.Dispose();
         try { await Task.WhenAll(drainOutput, drainError).WaitAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false); }
         catch (TimeoutException ex) { throw new IOException("Cleanup output is still closing. Retry Unload now.", ex); }
-        worker = null; Volatile.Write(ref processId, 0); Volatile.Write(ref loadedBackend, null);
+        worker = null; Volatile.Write(ref processId, 0); Volatile.Write(ref loadedBackend, null); Volatile.Write(ref loadedModelId, null);
         Volatile.Write(ref modelVramMiB, double.NaN);
         endpoint = null; capability = null; drainOutput = drainError = Task.CompletedTask;
         Volatile.Write(ref cleanupPending, false);

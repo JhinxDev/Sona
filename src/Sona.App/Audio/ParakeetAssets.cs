@@ -7,15 +7,12 @@ namespace Sona.App.Audio;
 
 internal static class ParakeetAssets
 {
-    internal const string Version = "0.2.0";
-    internal const string CompatibilityPatch = "scheduler-metadata-v1";
-    internal const string CompatibilityHash = "ada0590d50035510b7b4e09577ce849f7ef27ff4f43818c98b199da88839ec79";
-    private const long CompatibilityBytes = 679936;
+    internal const string Version = "0.3.1";
     private const string ManifestName = "integrity.json";
     private static readonly SemaphoreSlim installGate = new(1, 1);
     private static readonly HashSet<string> retainedPartials = new(StringComparer.OrdinalIgnoreCase);
     public static string Root => Path.Combine(Transcriber.RuntimeRoot, "parakeet");
-    public static string RuntimePath(bool cuda) => Path.Combine(Root, cuda ? "runtime-cuda" : "runtime-cpu");
+    public static string RuntimePath(bool cuda) => Path.Combine(Root, cuda ? $"runtime-cuda-{Version}" : $"runtime-cpu-{Version}");
     public static string Executable(bool cuda) => Path.Combine(RuntimePath(cuda), "nemo-speech.exe");
     public static bool Present(bool cuda) => File.Exists(Executable(cuda)) && File.Exists(Path.Combine(RuntimePath(cuda), ManifestName));
     public static bool CleanupPending { get { lock (retainedPartials) return retainedPartials.Count != 0; } }
@@ -24,10 +21,10 @@ internal static class ParakeetAssets
         public string Url => $"https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v{Version}/{Name}.zip";
     }
     private static Asset Archive(bool cuda) => cuda
-        ? new("nemo-speech-0.2.0-windows-x86_64-cuda", 102183465, "9ffe5e842c39a7d3211f3b2c3b3aa1bca8c0b2455d96d961ed5f22ec5108f98d")
-        : new("nemo-speech-0.2.0-windows-x86_64-cpu", 5528418, "82c80451086e86194aba9af19f800da77cd66d1c28d993d0efceffd6cdb49bb8");
+        ? new("nemo-speech-0.3.1-windows-x86_64-cuda", 508634333L, "bb10ec6dc4bbc0b385a3a8c104ec85e64453a66b55ed1b7634fb978ea3844279")
+        : new("nemo-speech-0.3.1-windows-x86_64-cpu", 8704456L, "18b422adc6866fcc0778c6505a5ea0bd5d4e10e4916cde6b8687b63ac25ae3c8");
     private sealed record FileEntry(string Path, long Bytes, string Sha256);
-    private sealed record Manifest(string Runtime, string Backend, string ArchiveName, long ArchiveBytes, string ArchiveSha256, string Patch, string PatchedDllSha256, FileEntry[] Files);
+    private sealed record Manifest(string Runtime, string Backend, string ArchiveName, long ArchiveBytes, string ArchiveSha256, FileEntry[] Files);
 
     public static async Task<bool> VerifyAsync(bool cuda, CancellationToken token = default)
     {
@@ -45,7 +42,6 @@ internal static class ParakeetAssets
         var archive = Archive(cuda);
         if (manifest == null || manifest.Runtime != Version || manifest.Backend != (cuda ? "cuda" : "cpu") ||
             manifest.ArchiveName != archive.Name + ".zip" || manifest.ArchiveBytes != archive.Bytes || manifest.ArchiveSha256 != archive.Sha256 ||
-            manifest.Patch != CompatibilityPatch || manifest.PatchedDllSha256 != CompatibilityHash ||
             manifest.Files == null || manifest.Files.Length is < 1 or > 512) return false;
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in manifest.Files)
@@ -57,12 +53,11 @@ internal static class ParakeetAssets
             if (!File.Exists(path) || new FileInfo(path).Length != file.Bytes ||
                 !file.Sha256.Equals(await HashAsync(path, token).ConfigureAwait(false), StringComparison.OrdinalIgnoreCase)) return false;
         }
-        if (!await CompatibilityMatchesAsync(directory, token).ConfigureAwait(false)) return false;
         return names.SetEquals(actual) && RequiredFiles(names);
     }
+    public static Task WriteManifestAsync(bool cuda, CancellationToken token = default) => WriteManifestAtAsync(RuntimePath(cuda), cuda, token);
     private static async Task WriteManifestAtAsync(string directory, bool cuda, CancellationToken token)
     {
-        if (!await CompatibilityMatchesAsync(directory, token).ConfigureAwait(false)) throw new IOException("Parakeet scheduler compatibility repair is missing or differs.");
         var files = RuntimeFiles(directory);
         if (!RequiredFiles(files)) throw new IOException("Parakeet executable or license notices are missing.");
         var entries = new List<FileEntry>();
@@ -73,7 +68,7 @@ internal static class ParakeetAssets
             entries.Add(new(name, new FileInfo(path).Length, await HashAsync(path, token).ConfigureAwait(false)));
         }
         var archive = Archive(cuda);
-        var manifest = new Manifest(Version, cuda ? "cuda" : "cpu", archive.Name + ".zip", archive.Bytes, archive.Sha256, CompatibilityPatch, CompatibilityHash, entries.ToArray());
+        var manifest = new Manifest(Version, cuda ? "cuda" : "cpu", archive.Name + ".zip", archive.Bytes, archive.Sha256, entries.ToArray());
         await using var output = new FileStream(Path.Combine(directory, ManifestName), FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true);
         await output.WriteAsync(JsonSerializer.SerializeToUtf8Bytes(manifest), token).ConfigureAwait(false);
     }
@@ -121,7 +116,6 @@ internal static class ParakeetAssets
             }
             var stage = Path.Combine(Root, ".runtime-" + Guid.NewGuid().ToString("N")); owned.Add(stage); Directory.CreateDirectory(stage);
             await ExtractAsync(zip, stage, archive, deadline.Token).ConfigureAwait(false);
-            await ApplyCompatibilityAsync(stage, cuda, deadline.Token).ConfigureAwait(false);
             await WriteManifestAtAsync(stage, cuda, deadline.Token).ConfigureAwait(false);
             if (!await VerifyAtAsync(stage, cuda, deadline.Token).ConfigureAwait(false)) throw new IOException("Parakeet staging integrity verification failed.");
             deadline.Token.ThrowIfCancellationRequested(); CheckPlainPath(runtime);
@@ -141,34 +135,6 @@ internal static class ParakeetAssets
                 if (failure != null) throw new IOException("A Parakeet partial is still locked. Retry download cleanup.", failure);
             }
             finally { installGate.Release(); }
-        }
-    }
-    private static async Task<bool> CompatibilityMatchesAsync(string directory, CancellationToken token)
-    {
-        var path = Path.Combine(directory, "ggml-base.dll"); CheckPlainPath(path);
-        return File.Exists(path) && new FileInfo(path).Length == CompatibilityBytes &&
-            CompatibilityHash.Equals(await HashAsync(path, token).ConfigureAwait(false), StringComparison.OrdinalIgnoreCase);
-    }
-    private static async Task ApplyCompatibilityAsync(string stage, bool cuda, CancellationToken token)
-    {
-        var target = Path.Combine(stage, "ggml-base.dll"); CheckPlainPath(target);
-        var originalHash = cuda ? "21747a2010b6e13f44d264f1746ca900e42b02175a72e7f9257ce7b991403513" : "460afaa830b390add25ac11ee4f247ba2ea99368d337d068a5d84158e737f923";
-        if (!File.Exists(target) || new FileInfo(target).Length != 680960 || !originalHash.Equals(await HashAsync(target, token).ConfigureAwait(false), StringComparison.OrdinalIgnoreCase))
-            throw new IOException("Original Parakeet ggml-base member differs from the pinned archive.");
-        var bundled = Path.Combine(AppContext.BaseDirectory, "Assets", "Parakeet"); CheckPlainPath(bundled);
-        if (!await CompatibilityMatchesAsync(bundled, token).ConfigureAwait(false)) throw new IOException("Bundled Parakeet scheduler repair failed its pinned integrity check.");
-        // Replacement is confined to this install's private verified staging tree.
-        await using (var input = new FileStream(Path.Combine(bundled, "ggml-base.dll"), FileMode.Open, FileAccess.Read, FileShare.Read, 131072, true))
-        await using (var output = new FileStream(target, FileMode.Truncate, FileAccess.Write, FileShare.None, 131072, true))
-            await input.CopyToAsync(output, token).ConfigureAwait(false);
-        if (!await CompatibilityMatchesAsync(stage, token).ConfigureAwait(false)) throw new IOException("Staged Parakeet scheduler repair integrity differs.");
-        var licenseDirectory = Path.Combine(stage, "licenses", "sona-scheduler-repair"); Directory.CreateDirectory(licenseDirectory); CheckPlainPath(licenseDirectory);
-        foreach (var name in new[] { "GGML-LICENSE.txt", "NVIDIA-LICENSE.txt", "NVIDIA-NOTICE.txt", "PATCH-NOTICE.txt" })
-        {
-            var source = Path.Combine(bundled, name); CheckPlainPath(source);
-            await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
-            await using var output = new FileStream(Path.Combine(licenseDirectory, name), FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true);
-            await input.CopyToAsync(output, token).ConfigureAwait(false);
         }
     }
     public static async Task RetryCleanupAsync()
@@ -257,7 +223,7 @@ internal static class ParakeetAssets
             if (!name.StartsWith(asset.Name + "/", StringComparison.Ordinal)) throw new IOException("Parakeet archive root differs from its pin.");
             if (directory) continue;
             total = checked(total + entry.Length);
-            if (entry.Length < 0 || entry.Length > 512L * 1024 * 1024 || total > 1024L * 1024 * 1024) throw new IOException("Parakeet archive exceeded its extraction bound.");
+            if (entry.Length < 0 || entry.Length > 512L * 1024 * 1024 || total > 2048L * 1024 * 1024) throw new IOException("Parakeet archive exceeded its extraction bound.");
             var relative = name[(asset.Name.Length + 1)..];
             string targetName;
             if (relative.StartsWith("bin/", StringComparison.Ordinal)) targetName = relative[4..];
@@ -271,8 +237,7 @@ internal static class ParakeetAssets
             if (output.Length != entry.Length) throw new IOException("Parakeet extracted member size differs.");
         }
     }
-    private static bool RequiredFiles(HashSet<string> names) => names.Contains("nemo-speech.exe") && names.Contains("licenses/LICENSE") && names.Contains("licenses/NOTICE") && names.Contains("licenses/THIRD_PARTY_NOTICES.md") &&
-        new[] { "GGML-LICENSE.txt", "NVIDIA-LICENSE.txt", "NVIDIA-NOTICE.txt", "PATCH-NOTICE.txt" }.All(n => names.Contains("licenses/sona-scheduler-repair/" + n));
+    private static bool RequiredFiles(HashSet<string> names) => names.Contains("nemo-speech.exe") && names.Contains("licenses/LICENSE") && names.Contains("licenses/NOTICE") && names.Contains("licenses/THIRD_PARTY_NOTICES.md");
     private static bool AllowedRuntimeFile(string? name)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Contains('\\')) return false;
