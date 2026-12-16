@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.2 - Web search bar, hotkey self-healing, and Discord delivery fix
+
+- **Web input and Discord delivery reliability**:
+  - Self-heal stale key-up state in `HoldGesture` and `Hotkeys` on fresh `Ctrl+Win` presses so missed key-up events (such as `Win+Left`/`Win+Right` window snapping) no longer stop dictation from starting.
+  - Surface hidden tray start/device errors on the floating overlay instead of silently hiding failures.
+  - Increase Chromium/Edge UIA containment depth (`32` to `64`) and allow read-only `RootWebArea` `Document (50030)` and `Window (50032)` containers to wake UIA and resolve focused web inputs within the same window, plus safe same-window `RuntimeId` reconfirmation in Hold mode so Discord call protection and focus-epoch jitter paste directly without spurious `Ctrl+V` prompts.
+- **CLI diagnostics**:
+  - Return a clean JSON elevation message from `sona-agent.exe` when connecting across privilege boundaries instead of crashing with an unhandled `UnauthorizedAccessException`.
+
 ## 0.8.1 - Qwen3-ASR worker readiness and vocabulary fix
 
 - **Qwen3-ASR worker handshake (`Sona.SpeechWorker` + `SpeechProtocol`)**:

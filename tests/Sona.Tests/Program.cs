@@ -290,6 +290,16 @@ var sessionClean = await CleanupProcessor.RunAsync("um keep Sona", sessionDelive
 Check(sessionClean.Applied && sessionPrompts.Single().Contains("tone: casual", StringComparison.Ordinal), "Per-app mode cleanup tone reaches the local model prompt only for the matched session");
 var verbatimMode = await CleanupProcessor.RunAsync("um keep Sona", new Preferences { CleanupEnabled = true, Style = "Verbatim", CleanupTone = "casual" }, "Codex", (prompt, ct) => throw new Exception("Verbatim mode called model"), CancellationToken.None);
 Check(!verbatimMode.Applied && verbatimMode.Text == "um keep Sona", "Per-app Verbatim mode keeps original words without the cleanup model");
+var stale = new HoldGesture();
+stale.Key(0x25, true, 0);
+stale.SyncReleasedKeys(_ => false);
+stale.Key(0xA2, true, 10); stale.Key(0x5B, true, 20);
+Check(stale.Tick(230).Action == HoldAction.Begin, "SyncReleasedKeys clears a stuck foreign key after a missed key-up");
+var genuinelyHeld = new HoldGesture();
+genuinelyHeld.Key(0x25, true, 0);
+genuinelyHeld.SyncReleasedKeys(k => k == 0x25);
+genuinelyHeld.Key(0xA2, true, 10); genuinelyHeld.Key(0x5B, true, 20);
+Check(genuinelyHeld.Tick(230).Action == HoldAction.None, "SyncReleasedKeys preserves a genuinely physically held foreign key");
 PersonalizationChecks.Run(Check);
 ProfessionalChecks.Run(Check);
 ReleaseVersionChecks.Run(Check);
