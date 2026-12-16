@@ -77,6 +77,8 @@ internal sealed class ActiveApplicationObserver : IDisposable
 /// <summary>The active app can change; the recording destination never follows it.</summary>
 internal sealed class RecordingDestinationContext
 {
+    private nint recordingHwnd;
+    private int recordingOwnerPid;
     public string ActiveAppName { get; private set; } = "No active app";
     public ImageSource ActiveAppIcon { get; private set; } = ApplicationIconCache.DefaultIcon;
     public ImageSource DestinationIcon { get; private set; } = ApplicationIconCache.DefaultIcon;
@@ -94,6 +96,7 @@ internal sealed class RecordingDestinationContext
         ActiveAppIcon = app.Icon ?? ApplicationIconCache.DefaultIcon;
         if (IsRecordingContext && Destination != null && !DestinationChanged && app.Window == Destination.Window && app.ProcessId == Destination.OwnerProcessId && app.FocusEpoch == Destination.FocusEpoch && ReferenceEquals(DestinationIcon, ApplicationIconCache.DefaultIcon)) DestinationIcon = ActiveAppIcon;
         if (IsRecordingContext && Destination != null && (app.Window != Destination.Window || app.ProcessId != Destination.OwnerProcessId)) WindowDeparted = true;
+        else if (IsRecordingContext && recordingHwnd != 0 && (app.Window != recordingHwnd || app.ProcessId != recordingOwnerPid)) WindowDeparted = true;
         if (IsRecordingContext && Destination != null && (app.Window != Destination.Window || app.ProcessId != Destination.OwnerProcessId || app.FocusEpoch != Destination.FocusEpoch)) DestinationChanged = true;
     }
     public bool TryReconfirmSameField(DraftTarget reconfirmed)
@@ -105,11 +108,13 @@ internal sealed class RecordingDestinationContext
         DestinationChanged = false;
         return true;
     }
-    public void Begin(DraftTarget? destination, string name, ImageSource? icon = null)
+    public void Begin(DraftTarget? destination, string name, ImageSource? icon = null, nint recordingWindow = 0, int recordingOwnerProcessId = 0)
     {
+        recordingHwnd = destination?.Window ?? recordingWindow;
+        recordingOwnerPid = destination?.OwnerProcessId ?? recordingOwnerProcessId;
         Destination = destination; DestinationName = name; DestinationIcon = icon ?? ApplicationIconCache.DefaultIcon; DestinationChanged = false; WindowDeparted = false; IsRecordingContext = true;
     }
-    public void End() { IsRecordingContext = false; Destination = null; DestinationChanged = false; WindowDeparted = false; }
+    public void End() { IsRecordingContext = false; Destination = null; recordingHwnd = 0; recordingOwnerPid = 0; DestinationChanged = false; WindowDeparted = false; }
 }
 
 /// <summary>At most one local extraction in flight and 32 frozen icons retained. No shell/network lookup.</summary>

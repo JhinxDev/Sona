@@ -144,6 +144,31 @@ internal static class CaptureReadinessFixture
                     Check(customWritable.Status == TargetCaptureStatus.Ready && customWritable.Target != null,
                         "Explicitly writable Custom composer is accepted directly without Pane polling");
 
+                    calls = 0;
+                    var readOnlyDoc = Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Document.Id, ReadOnly = true }, 101, 31001, true, 8, 8);
+                    var docSettledEdit = Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Edit.Id, RuntimeId = [9, 9] }, 101, 31001, true, 9, 9);
+                    var docToEdit = await Acquire(() => ++calls switch { 1 => readOnlyDoc, 2 => readOnlyDoc, _ => docSettledEdit });
+                    Check(docToEdit.Status == TargetCaptureStatus.Ready && docToEdit.Target != null && calls == 3,
+                        "Read-only RootWebArea Document waking web UIA inside the same window resolves to Ready Edit");
+
+                    calls = 0;
+                    var docSettledCombo = Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.ComboBox.Id, ReadOnly = false, RuntimeId = [10, 10] }, 101, 31001, true, 9, 9);
+                    var docToCombo = await Acquire(() => ++calls == 1 ? readOnlyDoc : docSettledCombo);
+                    Check(docToCombo.Status == TargetCaptureStatus.Ready && docToCombo.Target != null && calls == 2,
+                        "Read-only RootWebArea Document waking web UIA resolves to writable ComboBox search input");
+
+                    calls = 0;
+                    var stuckDoc = await Acquire(() => { calls++; return readOnlyDoc; });
+                    Check(stuckDoc.Target == null && stuckDoc.Status == TargetCaptureStatus.ReadOnlyField && calls == 4,
+                        "A RootWebArea Document that remains read-only after 4 checks returns ReadOnlyField");
+
+                    calls = 0;
+                    var winContainer = Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Window.Id, ReadOnly = null }, 101, 31001, true, 10, 10);
+                    var winSettled = Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Edit.Id, RuntimeId = [11, 11] }, 101, 31001, true, 10, 10);
+                    var winResult = await Acquire(() => ++calls == 1 ? winContainer : winSettled);
+                    Check(winResult.Status == TargetCaptureStatus.Ready && winResult.Target != null && calls == 2,
+                        "Chromium Window container settling in the same scope resolves to Ready");
+
                     using var insertion = new Insertion(() => Ready().Target, () => false, _ => throw new Exception("No output expected during acquisition"));
                     window = new MainWindow(["--test-ui"], insertion);
                     var captureProperty = typeof(MainWindow).GetProperty("TargetCaptureForTests", flags);

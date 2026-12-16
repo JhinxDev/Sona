@@ -16,11 +16,12 @@ internal static class TargetCaptureReadiness
         CheckAdmission();
         var first = capture();
         CheckAdmission();
-        // Codex/Chromium can expose its containing pane while the editor gains
-        // focus. Only this initial noneditable pane may settle to the final
-        // epoch observed by that same capture. Never rebase an existing editor.
-        var settling = InitialPaneRace(first);
-        if (!EligiblePane(first) && !settling) return first;
+        // Chromium/Electron can expose its containing pane or read-only RootWebArea
+        // while the editor wakes UIA or gains focus. Only this initial container
+        // may settle inside the same proven window. Never rebase an existing editor.
+        var rootDocWake = IsReadOnlyRootDocument(first);
+        var settling = InitialContainerRace(first);
+        if (!EligibleContainer(first) && !settling) return first;
         var scope = settling ? first with { FocusEpochBefore = first.FocusEpochAfter } : first;
         var current = first;
         for (var attempt = 2; attempt <= 4; attempt++)
@@ -34,7 +35,9 @@ internal static class TargetCaptureReadiness
             current = current with { InitialStatus = first.Status, CaptureAttempts = attempt };
             if (!SameScope(scope, current))
             {
-                if (SameSettlingPane(scope, current))
+                if (rootDocWake && current.Target != null && current.Status == TargetCaptureStatus.Ready && SameWindowScope(scope, current))
+                    return CoherentTarget(current) ? current : RejectChanged(current);
+                if (SameSettlingContainer(scope, current, allowReadOnlyDocument: rootDocWake))
                 {
                     scope = current with { FocusEpochBefore = current.FocusEpochAfter };
                     continue;
@@ -43,39 +46,53 @@ internal static class TargetCaptureReadiness
             }
             if (current.Target != null && current.Status == TargetCaptureStatus.Ready)
                 return CoherentTarget(current) ? current : RejectChanged(current);
-            if (!EligiblePane(current)) return current;
+            if (!EligibleContainer(current)) return current;
             if (current.ProviderProcessId != first.ProviderProcessId || current.RuntimeIdentityHash != first.RuntimeIdentityHash)
                 return RejectChanged(current);
         }
         return current;
     }
 
-    private static bool EligiblePane(TargetCaptureResult result) =>
-        result.Target == null && result.Status == TargetCaptureStatus.UnsupportedControl &&
-        result.ControlTypeId == 50033 && result.ReadOnly != true && result.Stable &&
+    private static bool HasWindowAndProviderMetadata(TargetCaptureResult result) =>
         result.ForegroundWindow != 0 && result.WindowProcessId is > 0 && result.ProviderProcessId is > 0 &&
-        result.FocusEpochBefore >= 0 && result.FocusEpochBefore == result.FocusEpochAfter &&
-        result.FieldInForegroundWindow == true && !string.IsNullOrEmpty(result.RuntimeIdentityHash);
+        result.FocusEpochBefore >= 0 && result.FieldInForegroundWindow == true && !string.IsNullOrEmpty(result.RuntimeIdentityHash);
 
-    private static bool InitialPaneRace(TargetCaptureResult result) =>
+    private static bool IsReadOnlyRootDocument(TargetCaptureResult result) =>
+        result.Target == null && result.Status == TargetCaptureStatus.ReadOnlyField &&
+        result.ControlTypeId == 50030 && result.ReadOnly == true && result.Stable &&
+        result.FocusEpochBefore == result.FocusEpochAfter && HasWindowAndProviderMetadata(result);
+
+    private static bool EligibleContainer(TargetCaptureResult result) =>
+        IsReadOnlyRootDocument(result) ||
+        result.Target == null && result.Status == TargetCaptureStatus.UnsupportedControl &&
+        result.ControlTypeId is (50033 or 50032) && result.ReadOnly != true && result.Stable &&
+        result.FocusEpochBefore == result.FocusEpochAfter && HasWindowAndProviderMetadata(result);
+
+    private static bool InitialContainerRace(TargetCaptureResult result) =>
         result.Target == null && result.Status == TargetCaptureStatus.FocusChanged &&
-        result.WindowStable && result.ControlTypeId == 50033 && result.ReadOnly != true &&
+        result.WindowStable && (result.ControlTypeId is (50033 or 50032) && result.ReadOnly != true || result.ControlTypeId == 50030) &&
         result.Password == false && result.Enabled == true &&
-        result.ForegroundWindow != 0 && result.WindowProcessId is > 0 && result.ProviderProcessId is > 0 &&
-        result.FocusEpochBefore >= 0 && result.FocusEpochAfter >= result.FocusEpochBefore &&
-        result.FieldInForegroundWindow == true && !string.IsNullOrEmpty(result.RuntimeIdentityHash);
+        result.FocusEpochAfter >= result.FocusEpochBefore && HasWindowAndProviderMetadata(result);
 
     private static bool SameScope(TargetCaptureResult first, TargetCaptureResult current) =>
         current.Stable && current.FieldInForegroundWindow == true &&
         current.ForegroundWindow == first.ForegroundWindow && current.WindowProcessId == first.WindowProcessId &&
         current.FocusEpochBefore == first.FocusEpochBefore && current.FocusEpochAfter == first.FocusEpochBefore;
 
-    private static bool SameSettlingPane(TargetCaptureResult scope, TargetCaptureResult current) =>
+    private static bool SameWindowMetadata(TargetCaptureResult scope, TargetCaptureResult current) =>
         current.WindowStable && current.FieldInForegroundWindow == true &&
         current.ForegroundWindow == scope.ForegroundWindow && current.WindowProcessId == scope.WindowProcessId &&
-        current.FocusEpochBefore >= scope.FocusEpochBefore && current.FocusEpochAfter >= current.FocusEpochBefore &&
-        current.ControlTypeId == 50033 && current.ReadOnly != true && current.Password == false && current.Enabled == true &&
-        current.Status == TargetCaptureStatus.FocusChanged && !string.IsNullOrEmpty(current.RuntimeIdentityHash);
+        current.FocusEpochBefore >= scope.FocusEpochBefore && current.FocusEpochAfter >= current.FocusEpochBefore;
+
+    private static bool SameWindowScope(TargetCaptureResult scope, TargetCaptureResult current) =>
+        current.Stable && SameWindowMetadata(scope, current);
+
+    private static bool SameSettlingContainer(TargetCaptureResult scope, TargetCaptureResult current, bool allowReadOnlyDocument) =>
+        SameWindowMetadata(scope, current) &&
+        ((current.ControlTypeId is (50033 or 50032) && current.ReadOnly != true || current.ControlTypeId == 50030) &&
+         current.Password == false && current.Enabled == true && current.Status == TargetCaptureStatus.FocusChanged ||
+         allowReadOnlyDocument && IsReadOnlyRootDocument(current)) &&
+        !string.IsNullOrEmpty(current.RuntimeIdentityHash);
 
     private static bool CoherentTarget(TargetCaptureResult result) => result.Target is { } target &&
         target.Window.ToInt64() == result.ForegroundWindow && target.OwnerProcessId == result.WindowProcessId &&

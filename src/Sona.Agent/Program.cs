@@ -22,6 +22,10 @@ try
     var reply = await AgentProtocol.SendAsync(method, document.RootElement, timeout.Token);
     Console.WriteLine(JsonSerializer.Serialize(reply, AgentProtocol.Json)); Environment.ExitCode = reply.Ok ? 0 : 1;
 }
+catch (UnauthorizedAccessException)
+{
+    Console.WriteLine(JsonSerializer.Serialize(new AgentReply(false, Error: "Access denied. Sona may be running with a different elevation level."), AgentProtocol.Json)); Environment.ExitCode = 1;
+}
 catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or JsonException or ArgumentException)
 {
     Console.WriteLine(JsonSerializer.Serialize(new AgentReply(false, Error: "Request failed. Check arguments and that Sona is running."), AgentProtocol.Json)); Environment.ExitCode = 1;

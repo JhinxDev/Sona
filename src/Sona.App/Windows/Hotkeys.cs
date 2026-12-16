@@ -80,9 +80,9 @@ public sealed class Hotkeys : IDisposable
     private static bool Held(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
     private static bool PhysicalChord() => (Held(0xA2) || Held(0xA3)) && (Held(0x5B) || Held(0x5C)) && !Held(0x12) && !Held(0x10);
     private void ReadBaseline() => gesture.Baseline(Enumerable.Range(8, 248).Where(key => key is not (0x10 or 0x11 or 0x12) && Held(key)));
-    public bool CanBeginHold => startingGeneration != 0 && gesture.Current == startingGeneration && Volatile.Read(ref admitsHold) != 0 && PhysicalChord();
-    public bool IsToggleAdmission => startingGeneration != 0;
-    public bool CanBeginToggle => startingGeneration != 0 && gesture.PendingToggle == startingGeneration && Volatile.Read(ref admitsHold) != 0;
+    public bool CanBeginHold => Interlocked.Read(ref startingGeneration) != 0 && gesture.Current == Interlocked.Read(ref startingGeneration) && Volatile.Read(ref admitsHold) != 0 && PhysicalChord();
+    public bool IsToggleAdmission => Interlocked.Read(ref startingGeneration) != 0;
+    public bool CanBeginToggle => Interlocked.Read(ref startingGeneration) != 0 && gesture.PendingToggle == Interlocked.Read(ref startingGeneration) && Volatile.Read(ref admitsHold) != 0;
     internal bool ListenerAlive => listener.IsAlive;
     private void Listen()
     {
@@ -117,9 +117,16 @@ public sealed class Hotkeys : IDisposable
         if (code >= 0 && Volatile.Read(ref disposed) == 0 && (message == 0x100 || message == 0x101 || message == 0x104 || message == 0x105))
         {
             var key = Marshal.ReadInt32(data); var completing = awaitingResult?.Invoke() == true;
+            var pressed = message == 0x100 || message == 0x104;
+            if (pressed && key is (0x11 or 0xA2 or 0xA3 or 0x5B or 0x5C) &&
+                Interlocked.Read(ref activeGeneration) == 0 && Interlocked.Read(ref startingGeneration) == 0)
+            {
+                var normalized = key == 0x11 ? 0xA2 : key;
+                gesture.SyncReleasedKeys(k => k == normalized || Held(k));
+            }
             var submitFocusEpoch = key == 0x0D && (gesture.PendingSubmit || Interlocked.Read(ref activeGeneration) != 0 && !activeIsHold || completing)
                 ? readSubmitFocusEpoch?.Invoke() : null;
-            var change = gesture.Key(key, message == 0x100 || message == 0x104, Now, (Marshal.ReadInt32(data, 8) & 0x10) != 0, toggleMode(), submitFocusEpoch.HasValue, completing);
+            var change = gesture.Key(key, pressed, Now, (Marshal.ReadInt32(data, 8) & 0x10) != 0, toggleMode(), submitFocusEpoch.HasValue, completing);
             // Capture the focus stamp with this key event, without calling UI Automation on the hook thread.
             if (change.Action == HoldAction.QueueSend) queueResultSend?.Invoke(); else Dispatch(change, submitFocusEpoch);
             if (change.Suppress) return 1;
@@ -143,8 +150,8 @@ public sealed class Hotkeys : IDisposable
         if (change.Action == HoldAction.Begin)
         {
             if (epoch != Interlocked.Read(ref admissionEpoch) || Volatile.Read(ref admitsHold) == 0 || (change.Toggle ? gesture.PendingToggle != change.Generation : gesture.Current != change.Generation || !PhysicalChord())) return;
-            if (startingGeneration != 0) return;
-            startingGeneration = change.Generation;
+            if (Interlocked.Read(ref startingGeneration) != 0) return;
+            Interlocked.Exchange(ref startingGeneration, change.Generation);
             startingTerminal = null;
             try
             {
@@ -157,22 +164,22 @@ public sealed class Hotkeys : IDisposable
                     }
                     else
                     {
-                        activeGeneration = change.Generation; activeIsHold = !change.Toggle;
+                        Interlocked.Exchange(ref activeGeneration, change.Generation); activeIsHold = !change.Toggle;
                         if (change.Toggle) gesture.ConsumeToggle(change.Generation);
                         watchdog.Start();
                     }
                 }
                 else { if (began && !change.Toggle) cancel(); Reset(); }
             }
-            finally { startingGeneration = 0; startingTerminal = null; }
+            finally { Interlocked.Exchange(ref startingGeneration, 0); startingTerminal = null; }
         }
         // Legacy Toggle releases are informational; only an explicit handsfree
         // stop or a physical Hold release is a terminal Finish.
         else if (change.Action == HoldAction.Finish && change.Toggle && !change.HandsFree) return;
-        else if (startingGeneration == change.Generation) startingTerminal = change;
-        else if (activeGeneration == change.Generation)
+        else if (Interlocked.Read(ref startingGeneration) == change.Generation) startingTerminal = change;
+        else if (Interlocked.Read(ref activeGeneration) == change.Generation)
         {
-            activeGeneration = 0; watchdog.Stop();
+            Interlocked.Exchange(ref activeGeneration, 0); watchdog.Stop();
             if (change.Action == HoldAction.Finish)
             {
                 if (change.Submit && submitFocusEpoch is { } focusEpoch) finishAndSend?.Invoke(focusEpoch);

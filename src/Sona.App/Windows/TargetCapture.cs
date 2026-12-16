@@ -126,7 +126,7 @@ public sealed partial class Insertion
         AutomationElement? node = element;
         // Prove membership in this exact HWND, including hosted providers. A
         // shared PID or process ancestry is never evidence of window membership.
-        for (var depth = 0; node != null && depth < 32; depth++)
+        for (var depth = 0; node != null && depth < 64; depth++)
         {
             if (Automation.Compare(node, root)) return true;
             var handle = (nint)node.Current.NativeWindowHandle;

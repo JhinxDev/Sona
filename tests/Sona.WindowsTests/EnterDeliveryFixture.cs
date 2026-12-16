@@ -255,6 +255,86 @@ internal static class EnterDeliveryFixture
                         Check(window.SessionForTests == SessionState.Ready && input.Disposed && recoveredPaste.Pastes == 0 && recoveredPaste.Enters == 0 && copied == "" && ShowsNotice("Draft recovered"),
                             "A device error recovers audio for review without paste, clipboard overwrite or send, including an unsolicited disconnect");
                     }
+                    // Hold-mode same-window FocusEpoch drift with identical RuntimeId reconfirms and pastes cleanly;
+                    // a different RuntimeId in the same window refuses paste.
+                    input = new Capture();
+                    original = original with { FocusEpoch = insertion.FocusEpoch };
+                    current = original; foreground = (original.Window, original.OwnerProcessId);
+                    var holdPaste = new FakeDelivery(); insertion.PasteTransportForTests = holdPaste;
+                    window.ClipboardSequenceForTests = () => holdPaste.Sequence;
+                    window.RecognitionForTests = (_, _) => Task.FromResult("Same Discord composer draft.");
+                    Check(await window.BeginForTestsAsync(), "Hold same-field reconfirm begins fake capture");
+                    input.Emit(pcm);
+                    insertion.ObserveFocusEvent(0, 0);
+                    current = original with { FocusEpoch = insertion.FocusEpoch };
+                    context.Observe(new ActiveApplication(original.Window, original.OwnerProcessId, "Discord", insertion.FocusEpoch));
+                    await window.StopForTestsAsync();
+                    Check(holdPaste.Pastes == 1 && holdPaste.Enters == 0 && holdPaste.Payload == "Same Discord composer draft." && !ShowsNotice("Draft copied"),
+                        "Hold mode reconfirms identical RuntimeId after same-window FocusEpoch drift and pastes cleanly");
+
+                    input = new Capture();
+                    original = original with { FocusEpoch = insertion.FocusEpoch };
+                    current = original; foreground = (original.Window, original.OwnerProcessId);
+                    var diffFieldPaste = new FakeDelivery(); insertion.PasteTransportForTests = diffFieldPaste;
+                    window.ClipboardSequenceForTests = () => diffFieldPaste.Sequence;
+                    window.RecognitionForTests = (_, _) => Task.FromResult("Different field draft.");
+                    Check(await window.BeginForTestsAsync(), "Hold different-field refusal begins fake capture");
+                    input.Emit(pcm);
+                    insertion.ObserveFocusEvent(0, 0);
+                    current = original with { FocusEpoch = insertion.FocusEpoch, RuntimeId = [99, 100] };
+                    context.Observe(new ActiveApplication(original.Window, original.OwnerProcessId, "Discord", insertion.FocusEpoch));
+                    await window.StopForTestsAsync();
+                    Check(diffFieldPaste.Pastes == 0 && ShowsNotice("Draft copied"),
+                        "Hold mode with a different RuntimeId in the same window still refuses paste and retains Draft copied");
+
+                    // Draft-only RootWebArea Document (50030) settling to ready Edit in the same window succeeds at Stop time;
+                    // leaving the window before returning refuses late capture.
+                    input = new Capture();
+                    original = original with { FocusEpoch = insertion.FocusEpoch };
+                    current = original; foreground = (original.Window, original.OwnerProcessId);
+                    var docStage = 0;
+                    window.TargetCaptureForTests = () => ++docStage <= 4
+                        ? new(null, TargetCaptureStatus.ReadOnlyField)
+                        {
+                            ForegroundWindow = original.Window.ToInt64(), WindowProcessId = original.OwnerProcessId,
+                            ProviderProcessId = original.ProcessId, ControlTypeId = 50030, ReadOnly = true,
+                            Stable = true, WindowStable = true, FieldInForegroundWindow = true,
+                            RuntimeIdentityHash = TargetCaptureResult.HashRuntimeId([5, 5]),
+                            FocusEpochBefore = original.FocusEpoch, FocusEpochAfter = original.FocusEpoch
+                        }
+                        : new(original with { FocusEpoch = original.FocusEpoch + 1 }, TargetCaptureStatus.Ready)
+                        {
+                            ForegroundWindow = original.Window.ToInt64(), WindowProcessId = original.OwnerProcessId,
+                            ProviderProcessId = original.ProcessId, ControlTypeId = 50004, ReadOnly = false,
+                            Stable = true, WindowStable = true, FieldInForegroundWindow = true,
+                            RuntimeIdentityHash = TargetCaptureResult.HashRuntimeId(original.RuntimeId),
+                            FocusEpochBefore = original.FocusEpoch + 1, FocusEpochAfter = original.FocusEpoch + 1
+                        };
+                    var docPaste = new FakeDelivery(); insertion.PasteTransportForTests = docPaste;
+                    window.ClipboardSequenceForTests = () => docPaste.Sequence;
+                    window.RecognitionForTests = (_, _) => Task.FromResult("Web search query.");
+                    Check(await window.BeginForTestsAsync(), "RootWebArea late recovery begins fake capture");
+                    input.Emit(pcm);
+                    insertion.ObserveFocusEvent(0, 0);
+                    current = original with { FocusEpoch = original.FocusEpoch + 1 };
+                    await window.StopForTestsAsync();
+                    Check(docPaste.Pastes == 1 && docPaste.Payload == "Web search query.",
+                        "RootWebArea Document settling in the same un-departed window delivers via late capture");
+
+                    input = new Capture();
+                    docStage = 0;
+                    var docDepartedPaste = new FakeDelivery(); insertion.PasteTransportForTests = docDepartedPaste;
+                    window.ClipboardSequenceForTests = () => docDepartedPaste.Sequence;
+                    window.RecognitionForTests = (_, _) => Task.FromResult("Departed window query.");
+                    Check(await window.BeginForTestsAsync(), "RootWebArea departed-window check begins fake capture");
+                    input.Emit(pcm);
+                    context.Observe(new ActiveApplication(67890, original.OwnerProcessId + 1, "Other", insertion.FocusEpoch));
+                    context.Observe(new ActiveApplication(original.Window, original.OwnerProcessId, "Edge", insertion.FocusEpoch));
+                    await window.StopForTestsAsync();
+                    Check(docDepartedPaste.Pastes == 0,
+                        "Departing a RootWebArea draft-only window permanently blocks late capture");
+                    window.TargetCaptureForTests = null;
+
                     Check(!window.IsVisible&&!window.OverlayForTests.IsVisible,"All Enter regression windows and pills stay suppressed");Array.Clear(pcm);
                 }catch(Exception error){failures.Add(error.ToString());}
                 finally{window?.CancelForTests();window?.RequestQuit();app.Shutdown();}

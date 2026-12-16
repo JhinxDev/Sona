@@ -36,8 +36,15 @@ public static class ActiveApplicationChecks
         Check(context.DestinationChanged && context.Label.Contains("focus changed"), "A different field in the same app is clearly flagged");
         context.End(); context.Begin(target, "Codex"); context.Observe(new ActiveApplication((nint)1, 11, "Other app", 0));
         Check(context.DestinationChanged && context.Label.Contains("Codex → Other app"), "A reused foreground window with a different process is flagged as destination drift");
-        context.End(); context.Begin(null, "No focused text field"); context.Observe(discord);
-        Check(context.Destination == null && context.Label == "Draft only · Discord", "Active-app identity outside an editable field never creates an insertion destination");
+        context.End(); context.Begin(null, "No focused text field", recordingWindow: (nint)1, recordingOwnerProcessId: 10); context.Observe(codex);
+        Check(!context.WindowDeparted, "Remaining in the recording window keeps WindowDeparted false for draft-only sessions");
+        context.Observe(discord);
+        Check(context.Destination == null && context.WindowDeparted && context.Label == "Draft only · Discord", "Active-app identity outside an editable field tracks window departure without creating a destination");
+        context.End(); context.Begin(target, "Codex"); context.Observe(codex with { FocusEpoch = 1 });
+        Check(context.DestinationChanged && context.TryReconfirmSameField(target with { FocusEpoch = 1 }) && !context.DestinationChanged, "Same RuntimeId in an un-departed window reconfirms cleanly");
+        Check(context.TryReconfirmSameField(target with { RuntimeId = [9, 9], FocusEpoch = 2 }) == false, "Different RuntimeId cannot reconfirm the original target");
+        context.Observe(discord);
+        Check(!context.TryReconfirmSameField(target with { FocusEpoch = 2 }), "Departing the window permanently blocks same-field reconfirmation");
         var sends = 0;
         using var insertion = new Insertion(() => target, () => false, text => { sends++; return (uint)text.Length * 2; });
         Check((await insertion.InsertAsync(target, "Hello Codex.")).Inserted && sends == 1, "Stable single-line destination still reaches the injected input sink once");

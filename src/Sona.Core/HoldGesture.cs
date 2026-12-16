@@ -38,6 +38,12 @@ public sealed class HoldGesture
         foreach (var key in pressed.Select(Normalize).Where(x => x >= 0 && x < 256)) down[key] = true;
         Invalidate();
     }
+    public void SyncReleasedKeys(Func<int, bool> isPhysicallyDown)
+    {
+        for (var key = 0; key < down.Length; key++)
+            if (down[key] && !isPhysicallyDown(key)) down[key] = false;
+        if (!arming && !holding && !Control && !Windows) { draining = false; latched = false; }
+    }
     public void Invalidate()
     {
         Interlocked.Exchange(ref current, 0); Interlocked.Exchange(ref pendingToggle, 0); arming = holding = false;
