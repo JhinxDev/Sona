@@ -252,9 +252,10 @@ public partial class Overlay : Window
             IslandBusyPanel.Visibility = WavebarBusyPanel.Visibility = IslandWave.Visibility == Visibility.Collapsed ? Visibility.Visible : Visibility.Collapsed;
             PanelHint.Text = CapsuleHint.Text = IslandHint.Text = WavebarHint.Text = hint;
             var showCompactHint = !listening || showRecordingHint;
+            var showNoticeHint = !listening && !busy || showRecordingHint;
             CapsuleHint.Visibility = !showCompactHint || string.IsNullOrWhiteSpace(hint) ? Visibility.Collapsed : Visibility.Visible;
-            IslandHint.Visibility = !showCompactHint || string.IsNullOrWhiteSpace(hint) || !showRecordingHint ? Visibility.Collapsed : Visibility.Visible;
-            WavebarHint.Visibility = !showCompactHint || string.IsNullOrWhiteSpace(hint) || !showRecordingHint ? Visibility.Collapsed : Visibility.Visible;
+            IslandHint.Visibility = !showNoticeHint || string.IsNullOrWhiteSpace(hint) ? Visibility.Collapsed : Visibility.Visible;
+            WavebarHint.Visibility = !showNoticeHint || string.IsNullOrWhiteSpace(hint) ? Visibility.Collapsed : Visibility.Visible;
             Shell.ToolTip = string.IsNullOrWhiteSpace(hint) ? label : $"{label}. {hint}";
             PanelStop.Visibility = CapsuleStop.Visibility = IslandStop.Visibility = listening ? Visibility.Visible : Visibility.Hidden;
         }

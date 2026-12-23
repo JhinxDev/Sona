@@ -24,11 +24,18 @@ if ($LASTEXITCODE -ne 0) { throw 'Safety regressions failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Windows lifecycle regressions failed' }
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --capture-policy-checks
 if ($LASTEXITCODE -ne 0) { throw 'Capture policy regressions failed' }
-$taskCaptureEvidence = Join-Path ([IO.Path]::GetTempPath()) ('sona-capture-status-' + [Guid]::NewGuid().ToString('N'))
+$taskTempDirs = [System.Collections.Generic.List[string]]::new()
+function New-TempEvidenceDir([string]$prefix) {
+    $dir = Join-Path ([IO.Path]::GetTempPath()) ($prefix + [Guid]::NewGuid().ToString('N'))
+    $taskTempDirs.Add($dir)
+    return $dir
+}
+try {
+$taskCaptureEvidence = New-TempEvidenceDir 'sona-capture-status-'
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --capture-status-fixture $taskCaptureEvidence
 if ($LASTEXITCODE -ne 0) { throw 'Capture status regressions failed' }
 foreach ($taskFixture in @('capture-readiness', 'retained-notice')) {
-    $taskEvidence = Join-Path ([IO.Path]::GetTempPath()) ('sona-' + $taskFixture + '-' + [Guid]::NewGuid().ToString('N'))
+    $taskEvidence = New-TempEvidenceDir ('sona-' + $taskFixture + '-')
     $taskInfo = [Diagnostics.ProcessStartInfo]::new("$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe")
     $taskInfo.UseShellExecute = $false; $taskInfo.CreateNoWindow = $true
     $taskInfo.Arguments = '--' + $taskFixture + '-fixture "' + $taskEvidence + '"'
@@ -37,40 +44,40 @@ foreach ($taskFixture in @('capture-readiness', 'retained-notice')) {
     if ($taskProcess.ExitCode -ne 0) { throw ($taskFixture + ' regressions failed') }
     $taskProcess.Dispose()
 }
-$taskHistoryEvidence = Join-Path ([IO.Path]::GetTempPath()) ('sona-history-controls-' + [Guid]::NewGuid().ToString('N'))
+$taskHistoryEvidence = New-TempEvidenceDir 'sona-history-controls-'
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --history-controls-fixture $taskHistoryEvidence
 if ($LASTEXITCODE -ne 0) { throw 'History control regressions failed' }
-$taskHistoryOffEvidence = Join-Path ([IO.Path]::GetTempPath()) ('sona-history-controls-off-' + [Guid]::NewGuid().ToString('N'))
+$taskHistoryOffEvidence = New-TempEvidenceDir 'sona-history-controls-off-'
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --history-controls-no-retention-fixture $taskHistoryOffEvidence
 if ($LASTEXITCODE -ne 0) { throw 'History controls with retention off failed' }
-$taskProtectionEvidence = Join-Path ([IO.Path]::GetTempPath()) ('sona-protection-controls-' + [Guid]::NewGuid().ToString('N'))
+$taskProtectionEvidence = New-TempEvidenceDir 'sona-protection-controls-'
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --protection-controls-fixture $taskProtectionEvidence
 if ($LASTEXITCODE -ne 0) { throw 'Isolated protection switch regressions failed' }
-$taskSpeedEvidence = Join-Path ([IO.Path]::GetTempPath()) ('sona-responsiveness-' + [Guid]::NewGuid().ToString('N'))
+$taskSpeedEvidence = New-TempEvidenceDir 'sona-responsiveness-'
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --responsiveness-fixture $taskSpeedEvidence
 if ($LASTEXITCODE -ne 0) { throw 'Isolated responsiveness regressions failed' }
-$taskEnterEvidence = Join-Path ([IO.Path]::GetTempPath()) ('sona-enter-delivery-' + [Guid]::NewGuid().ToString('N'))
+$taskEnterEvidence = New-TempEvidenceDir 'sona-enter-delivery-'
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --enter-delivery-fixture $taskEnterEvidence
 if ($LASTEXITCODE -ne 0) { throw 'Isolated Enter delivery regressions failed' }
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --completed-paste-fixture
 if ($LASTEXITCODE -ne 0) { throw 'Completed-paste verification regressions failed' }
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --owned-clipboard-checks
 if ($LASTEXITCODE -ne 0) { throw 'Clipboard ownership regressions failed' }
-$taskPersonalEvidence = Join-Path ([IO.Path]::GetTempPath()) ('sona-personalization-' + [Guid]::NewGuid().ToString('N'))
+$taskPersonalEvidence = New-TempEvidenceDir 'sona-personalization-'
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --personalization-fixture $taskPersonalEvidence
 if ($LASTEXITCODE -ne 0) { throw 'Per-app delivery regressions failed' }
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --personalization-reopen $taskPersonalEvidence
 if ($LASTEXITCODE -ne 0) { throw 'Saved draft reopen regressions failed' }
-$taskPolishEvidence = Join-Path ([IO.Path]::GetTempPath()) ('sona-professional-polish-' + [Guid]::NewGuid().ToString('N'))
+$taskPolishEvidence = New-TempEvidenceDir 'sona-professional-polish-'
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --professional-polish-fixture $taskPolishEvidence
 if ($LASTEXITCODE -ne 0) { throw 'Professional polish fixture failed' }
-$taskSetupEvidence = Join-Path ([IO.Path]::GetTempPath()) ('sona-professional-setup-' + [Guid]::NewGuid().ToString('N'))
+$taskSetupEvidence = New-TempEvidenceDir 'sona-professional-setup-'
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --professional-polish-setup-fixture $taskSetupEvidence
 if ($LASTEXITCODE -ne 0) { throw 'Setup guidance fixture failed' }
-$taskLoadingEvidence = Join-Path ([IO.Path]::GetTempPath()) ('sona-model-loading-' + [Guid]::NewGuid().ToString('N'))
+$taskLoadingEvidence = New-TempEvidenceDir 'sona-model-loading-'
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --model-loading-fixture $taskLoadingEvidence
 if ($LASTEXITCODE -ne 0) { throw 'Model loading feedback regressions failed' }
-$taskLiveEvidence = Join-Path ([IO.Path]::GetTempPath()) ('sona-live-draft-' + [Guid]::NewGuid().ToString('N'))
+$taskLiveEvidence = New-TempEvidenceDir 'sona-live-draft-'
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --live-draft-fixture $taskLiveEvidence
 if ($LASTEXITCODE -ne 0) { throw 'Live preview completion regressions failed' }
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --active-app-state-fixture
@@ -79,8 +86,14 @@ if ($LASTEXITCODE -ne 0) { throw 'Active app state regressions failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Theme material regressions failed' }
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --presentation-fixture
 if ($LASTEXITCODE -ne 0) { throw 'Presentation regressions failed' }
-& (Join-Path $taskRepo 'tools\install-staging-checks.ps1') -OutputRoot (Join-Path ([IO.Path]::GetTempPath()) ('sona-upgrade-rehearsal-' + [Guid]::NewGuid().ToString('N')))
+$taskStagingEvidence = New-TempEvidenceDir 'sona-upgrade-rehearsal-'
+& (Join-Path $taskRepo 'tools\install-staging-checks.ps1') -OutputRoot $taskStagingEvidence
 if (!$?) { throw 'Installer staging regressions failed' }
+} finally {
+    foreach ($dir in $taskTempDirs) {
+        if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
 & (Join-Path $taskRepo 'tools\session-readiness-checks.ps1')
 if (!$?) { throw 'Updater status regressions failed' }
 & (Join-Path $taskRepo 'tools\owned-startup-checks.ps1')
