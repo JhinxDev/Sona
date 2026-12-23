@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.3 - Tray error surfacing, MCP elevation safety, idle efficiency, and cleanup
+
+- **Dictation error surfacing and overlay feedback**:
+  - Surface stop-path errors and empty-transcript results on the floating overlay when Sona is hidden in the tray instead of silently hiding the overlay with no explanation.
+  - Reset the overlay notice timer back to 5 seconds in `ShowShortcutNotice` after a 12-second retained-draft notice.
+  - Show non-busy error notice detail text in `Island` and `Wavebar` overlays while keeping busy and listening hints compact with unchanged overlay dimensions.
+- **Agent MCP reliability**:
+  - Catch `UnauthorizedAccessException` in `sona-agent --mcp` tool calls and return a clean elevation-mismatch JSON error matching the CLI.
+- **Idle CPU efficiency and tooling hygiene**:
+  - Short-circuit `MicrophoneSources.Scan` for empty watched lists and use a case-insensitive `HashSet` with `LastIndexOf('#')` leaf extraction to cut per-poll allocations.
+  - Skip redundant `Process` queries and icon cache lookups in `ActiveApplicationObserver` when the foreground window, process ID, and focus epoch are unchanged.
+  - Clean up temporary `sona-*` evidence directories at the end of `tools/build.ps1`.
+  - Warn in `tools/install.ps1` when a conflicting or elevated `\Sona` Windows Scheduled Task points at an older or mismatched executable.
+  - Refresh `docs/INSTALL.md` release links to `v0.8.3`.
+
 ## 0.8.2 - Web search bar, hotkey self-healing, and Discord delivery fix
 
 - **Web input and Discord delivery reliability**:

@@ -50,6 +50,9 @@ internal sealed class ActiveApplicationObserver : IDisposable
     {
         var window = GetForegroundWindow();
         if (window == 0 || GetWindowThreadProcessId(window, out var pid) == 0) return new(0, 0, "No active app", epoch);
+        if (Current is { } current && current.Window == window && current.ProcessId == (int)pid && current.FocusEpoch == epoch &&
+            (string.IsNullOrWhiteSpace(cachedPath) || !ReferenceEquals(current.Icon, ApplicationIconCache.DefaultIcon) || icons.IsEntryCached(cachedPath, window, (int)pid)))
+            return current;
         if (cachedProcess != (int)pid || cachedName == "Unknown app")
         {
             cachedProcess = (int)pid;
@@ -130,6 +133,12 @@ internal sealed class ApplicationIconCache : IDisposable
     public static ImageSource DefaultIcon { get; } = CreateDefault();
     internal Task Pending { get { lock (gate) return pending; } }
     internal int Count { get { lock (gate) return cache.Count; } }
+    internal bool IsEntryCached(string? path, nint window = 0, int processId = 0)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        var key = window == 0 ? path : $"{path}|{processId}|{window}";
+        lock (gate) return cache.ContainsKey(key);
+    }
     public ApplicationIconCache() : this(Extract, 32) { }
     internal ApplicationIconCache(Func<string, ImageSource> extract, int capacity) : this((path, _, _) => extract(path), capacity) { }
     internal ApplicationIconCache(Func<string, nint, int, ImageSource> extract, int capacity) { this.extract = extract; this.capacity = Math.Clamp(capacity, 1, 32); }

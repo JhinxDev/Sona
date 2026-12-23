@@ -46,6 +46,7 @@ internal static class Mcp
                     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(16));
                     AgentReply reply;
                     try { reply = await AgentProtocol.SendAsync(operation, arguments, timeout.Token); }
+                    catch (UnauthorizedAccessException) { reply = new(false, Error: "Access denied. Sona may be running with a different elevation level."); }
                     catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or JsonException) { reply = new(false, Error: "Sona is unavailable or the operation timed out."); }
                     Result(id, new { content = new[] { new { type = "text", text = JsonSerializer.Serialize(reply, AgentProtocol.Json) } }, structuredContent = reply, isError = !reply.Ok });
                 }

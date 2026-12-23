@@ -7,14 +7,20 @@ internal static class MicrophoneSources
     public static HashSet<string> Scan(IReadOnlyList<string> watched)
     {
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (watched.Count == 0) return result;
+        var targets = new HashSet<string>(watched, StringComparer.OrdinalIgnoreCase);
         foreach (var suffix in new[] { "", "\\NonPackaged", "\\Packaged" })
         {
             using var root = Registry.CurrentUser.OpenSubKey(Root + suffix, false);
             if (root == null) continue;
             foreach (var name in root.GetSubKeyNames().Take(2000))
             {
-                var decoded = name.Replace('#', '\\'); var leaf = Path.GetFileName(decoded);
-                if (!watched.Any(app => app.Equals(name, StringComparison.OrdinalIgnoreCase) || app.Equals(leaf, StringComparison.OrdinalIgnoreCase))) continue;
+                if (!targets.Contains(name))
+                {
+                    var hash = name.LastIndexOf('#');
+                    var leaf = hash >= 0 ? name[(hash + 1)..] : Path.GetFileName(name);
+                    if (!targets.Contains(leaf)) continue;
+                }
                 using var appKey = root.OpenSubKey(name, false); if (appKey == null) continue;
                 if (Active(appKey)) result.Add(suffix + ":" + name);
                 // Packaged apps can expose an additional per-device child.

@@ -186,6 +186,21 @@ if ($taskPublishCurrent -and !$RehearsalRoot) {
     $taskPathEntries=@($taskUserPath -split ';' | Where-Object{$_})
     if(-not @($taskPathEntries | Where-Object{$_.TrimEnd('\').Equals($taskCurrent,[StringComparison]::OrdinalIgnoreCase)}).Count){[Environment]::SetEnvironmentVariable('Path',(($taskPathEntries+$taskCurrent)-join ';'),'User')}
 }
+if (!$RehearsalRoot) {
+    $taskScheduled = Get-ScheduledTask -TaskName 'Sona' -ErrorAction SilentlyContinue
+    if ($taskScheduled) {
+        $taskExec = @($taskScheduled.Actions | ForEach-Object { $_.Execute }) -join '; '
+        $taskExpected = Join-Path $taskInstall 'Sona.exe'
+        $taskExpectedCurrent = Join-Path $taskCurrent 'Sona.exe'
+        $taskWrongTarget = -not ($taskExec -and ($taskExec.Equals($taskExpected,[StringComparison]::OrdinalIgnoreCase) -or $taskExec.Equals($taskExpectedCurrent,[StringComparison]::OrdinalIgnoreCase)))
+        $taskElevated = $taskScheduled.Principal.RunLevel -eq 'Highest'
+        if ($taskWrongTarget -or $taskElevated) {
+            $taskWarning = "Conflicting Scheduled Task '\Sona' detected (Execute='$taskExec', RunLevel='$($taskScheduled.Principal.RunLevel)'). Remove or update it so logon launches '$taskExpected' normally."
+            Write-Warning $taskWarning
+            $taskInstalled.ScheduledTaskWarning = $taskWarning
+        }
+    }
+}
 if ($Launch) { & (Join-Path $PSScriptRoot 'start-sona.ps1') -FilePath (Join-Path $taskInstall 'Sona.exe') -Hidden | Out-Null }
 if($NextLaunch){
     foreach($taskPreserved in $taskPreservedProcesses){

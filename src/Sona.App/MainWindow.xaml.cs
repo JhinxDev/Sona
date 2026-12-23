@@ -331,6 +331,7 @@ public partial class MainWindow : Window
         retainOnly |= recordingLimitReached;
         if (retainOnly) submitOnComplete = false;
         FeedbackCue? completedFeedback = null;
+        string? stopFailureTitle = null, stopFailureDetail = null;
         recorder = null; livePolling?.Cancel();
         processing = true; pendingSubmission.Begin(!retainOnly && preferences.EnterToSend); RefreshQuickCleanup(); RefreshSettingsActions();
         var recoverySequence = ClipboardSequence(); var pasteAttempted = false; var historyAdded = false;
@@ -379,7 +380,7 @@ public partial class MainWindow : Window
             cancellation.Token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(current, session) || current.State == SessionState.Cancelled) return;
             submitOnComplete |= pendingSubmission.IsRequested;
-            if (!current.Complete(original, CompleteLiveDraft(original, cleanupResult.Text, cleanupResult.Applied))) { Render(current); Status.Text = "No draft to insert"; StatusDetail.Text = liveDraft?.ManuallyEdited == true ? "Your empty edit was kept. The original and cleanup suggestion remain available for review." : current.Error; return; }
+            if (!current.Complete(original, CompleteLiveDraft(original, cleanupResult.Text, cleanupResult.Applied))) { Render(current); Status.Text = "No draft to insert"; StatusDetail.Text = liveDraft?.ManuallyEdited == true ? "Your empty edit was kept. The original and cleanup suggestion remain available for review." : current.Error; stopFailureTitle = "No speech detected"; stopFailureDetail = StatusDetail.Text; return; }
             Render(current); AddHistory(current, persist: false); historyAdded = true; completedFeedback = FeedbackCue.Ready;
             var clipboardDetail = cleanupResult.Applied ? " Polished locally." : "";
             if (preferences.CopyToClipboard && !retainOnly)
@@ -432,7 +433,7 @@ public partial class MainWindow : Window
                 RecoverClipboard(current.Draft, recoverySequence, pasteAttempted, recordingCapture?.Status);
         }
         catch (OperationCanceledException) { current.Cancel(); Status.Text = "Cancelled"; StatusDetail.Text = "Nothing was inserted."; }
-        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidOperationException or NAudio.MmException or TimeoutException) { current.Fail(ex.Message); Status.Text = "Your draft was left untouched"; StatusDetail.Text = ex.Message; }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidOperationException or NAudio.MmException or TimeoutException) { current.Fail(ex.Message); Status.Text = "Your draft was left untouched"; StatusDetail.Text = ex.Message; stopFailureTitle = "Dictation failed"; stopFailureDetail = ex.Message; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Never strand the session in a recording/transcribing state after an
@@ -440,12 +441,16 @@ public partial class MainWindow : Window
             current.Fail(ex.Message);
             Status.Text = "The draft could not be finished";
             StatusDetail.Text = "Nothing was inserted. Your session was reset, so try recording again. " + ex.Message;
+            stopFailureTitle = "Dictation failed";
+            stopFailureDetail = StatusDetail.Text;
         }
         finally
         {
             if (historyAdded) SaveHistory();
             ObserveDelivery(current, retainOnly, pasteAttempted, stoppedByEnter);
             pendingSubmission.Complete(); active.Dispose(); await ReleaseOwnProtectionAsync(); processing = false; RefreshQuickCleanup(); escape.Arm(false); hotkeys?.Recording(false); overlay.Hide(); destinationContext.End(); RefreshSettingsActions();
+            if (!shutdownPending && stopFailureDetail != null)
+                NotifyTrayErrorIfHidden(stopFailureTitle ?? "Dictation failed", stopFailureDetail);
             if (!shutdownPending && current.State is SessionState.Ready or SessionState.Inserted &&
                 (current.State == SessionState.Ready || fallbackCopied ||
                  lastDelivery is { PasteRequested: true, PasteConfirmed: false } or { Outcome: "PasteConfirmedSendWithheld" or "UnicodeUnconfirmed" or "UnicodeConfirmedSendWithheld" }))
@@ -592,7 +597,7 @@ public partial class MainWindow : Window
         }
         return false;
     }
-    private void ShowShortcutNotice(string status, string detail) { Status.Text = status; StatusDetail.Text = detail; ShortcutStatus.Text = detail; barPreview.Stop(); overlay.Update(status, detail); overlay.ShowFor(0); barPreview.Start(); }
+    private void ShowShortcutNotice(string status, string detail) { Status.Text = status; StatusDetail.Text = detail; ShortcutStatus.Text = detail; barPreview.Stop(); barPreview.Interval = TimeSpan.FromSeconds(5); overlay.Update(status, detail); overlay.ShowFor(0); barPreview.Start(); }
     private void Vocabulary_Click(object sender, RoutedEventArgs e) { if (processing || recorder != null) { VocabularyResult.Text = "Finish or cancel the current dictation before saving."; return; } try { SaveVocabulary(VocabularyRules.Parse(Vocabulary.Text)); VocabularyResult.Text = "Vocabulary saved on this device."; } catch (Exception ex) when (ex is FormatException or IOException) { VocabularyResult.Text = ex.Message; } }
     private void Snippets_Click(object sender, RoutedEventArgs e) { if (processing || recorder != null) { SnippetResult.Text = "Finish or cancel the current dictation before saving."; return; } try { SaveSnippets(SnippetRules.Parse(Snippets.Text)); SnippetResult.Text = "Snippets saved on this device."; } catch (Exception ex) when (ex is FormatException or IOException) { SnippetResult.Text = ex.Message; } }
     private void Preferences_Click(object sender, RoutedEventArgs e)

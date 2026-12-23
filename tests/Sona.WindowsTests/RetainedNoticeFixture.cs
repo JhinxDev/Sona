@@ -77,6 +77,14 @@ internal static class RetainedNoticeFixture
                             notice.Invoke(overlay, ["Draft ready", "Open to review or copy."]);
                             overlay.Update("Listening", "Release to finish", 1, .01);
                             Check(((Grid)overlay.FindName("NoticeDisplay")).Visibility == Visibility.Collapsed && ((System.Windows.Shapes.Ellipse)overlay.FindName(display + "RecordingDot")).Visibility == Visibility.Visible, theme + display + " Listening resets notice state");
+                            overlay.Update("Dictation failed", "The recording was silent.");
+                            if (display is "Island" or "Wavebar")
+                            {
+                                var compactHint = (TextBlock)overlay.FindName(display + "Hint");
+                                Check(compactHint.Visibility == Visibility.Visible && compactHint.Text == "The recording was silent.", theme + display + " surfaces non-busy error notice text");
+                                overlay.Update("Preparing", "Getting ready");
+                                Check(compactHint.Visibility == Visibility.Collapsed && overlay.Width == expectedWidth && overlay.MinHeight == expectedMinHeight, theme + display + " keeps busy hints collapsed with unchanged dimensions");
+                            }
                         }
                         finally { overlay.Close(); }
                     }
