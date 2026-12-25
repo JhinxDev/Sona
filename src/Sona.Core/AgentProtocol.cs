@@ -47,7 +47,7 @@ public static class AgentProtocol
 public static class AgentSettings
 {
     // No credentials, transcripts, microphone start, paths or startup registration.
-    public static object View(Preferences p) => new { p.Language, p.Engine, p.Model, p.ModelIdleMinutes, p.RecordingDisplay, p.Theme, p.ShortcutMode, p.Style, p.CleanupEnabled, p.CleanupMode, p.CleanupTone, p.CleanupEngine, p.CleanupModel, p.CleanupInstructions, p.CleanupIdleMinutes, p.Device, p.SoundEffects, p.PasteCompletedDraft, p.EnterToSend, p.LiveTranscription, p.AutoInsert, p.CopyToClipboard, p.CopyOnInsertionFailure, p.CloseToTray, p.ProtectionEnabled, p.SilenceIncoming, p.ProtectionReleaseDelayMs, p.ProtectionShortcut, p.WatchedApps };
+    public static object View(Preferences p) => new { p.Language, p.Engine, p.Model, p.ModelIdleMinutes, p.RecordingDisplay, p.Theme, p.ShortcutMode, p.Style, p.CleanupEnabled, p.CleanupMode, p.CleanupTone, p.CleanupEngine, p.CleanupModel, p.CleanupInstructions, p.CleanupIdleMinutes, p.Device, p.SoundEffects, p.PasteCompletedDraft, p.EnterToSend, p.LiveTranscription, p.AutoInsert, p.InsertOnReturn, p.CopyToClipboard, p.CopyOnInsertionFailure, p.CloseToTray, p.ProtectionEnabled, p.SilenceIncoming, p.ProtectionReleaseDelayMs, p.ProtectionShortcut, p.WatchedApps };
     public static Preferences Apply(Preferences current, JsonElement patch)
     {
         if (patch.ValueKind != JsonValueKind.Object || patch.EnumerateObject().Count() > 30) throw new ArgumentException("Settings must be a bounded JSON object.");
@@ -84,6 +84,7 @@ public static class AgentSettings
                 case "enterToSend": next.EnterToSend = Boolean(property.Value); break;
                 case "liveTranscription": next.LiveTranscription = Boolean(property.Value); break;
                 case "autoInsert": next.AutoInsert = Boolean(property.Value); break;
+                case "insertOnReturn": next.InsertOnReturn = Boolean(property.Value); break;
                 case "copyOnInsertionFailure": next.CopyOnInsertionFailure = Boolean(property.Value); break;
                 case "copyToClipboard": next.CopyToClipboard = Boolean(property.Value); break;
                 case "closeToTray": next.CloseToTray = Boolean(property.Value); break;

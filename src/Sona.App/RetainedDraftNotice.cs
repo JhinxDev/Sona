@@ -11,13 +11,22 @@ internal sealed record RetainedDraftNotice(string Title, string Hint)
         if (outcome == "UnicodeConfirmedSendWithheld") return new("Draft inserted", "Check the chat before sending.");
         if (outcome == "UnicodeUnconfirmed") return new("Check the draft", "Check the chat before retrying.");
         if (pasteConfirmed && !sendAccepted) return new("Draft pasted", "Check the chat before sending.");
-        if (pasteRequested && !pasteConfirmed) return new("Check the draft", "Look before pasting again.");
+        if (pasteRequested && !pasteConfirmed || outcome == "ReturnMaybePasted") return new("Check the draft", "Look before pasting again.");
         if (clipboardRecovery) return new("Draft copied", outcome switch
         {
             "NoCapturedField" => "Focus a text field, then Ctrl+V.",
             "FocusChanged" => "Focus changed. Ctrl+V to paste.",
+            "ReturnTimedOut" => "Stopped waiting. Ctrl+V to paste.",
+            "ReturnWindowClosed" => "Window closed. Ctrl+V to paste.",
+            "ReturnReplaced" => "The earlier one. Ctrl+V to paste.",
             _ => "Ctrl+V in the intended field."
         });
-        return new("Draft ready", "Open to review or copy.");
+        if (outcome == "ReturnReplaced") return new("Stopped waiting", "Another recording took its place.");
+        return new("Draft ready", outcome switch
+        {
+            "ReturnTimedOut" => "Stopped waiting. Open to review.",
+            "ReturnWindowClosed" => "Window closed. Open to review.",
+            _ => "Open to review or copy."
+        });
     }
 }

@@ -37,6 +37,7 @@ public sealed class Preferences
     public int CleanupIdleMinutes { get; set; } = 10;
     public int Device { get; set; } = -1;
     public bool AutoInsert { get; set; } = true;
+    public bool InsertOnReturn { get; set; }
     public bool CopyToClipboard { get; set; }
     public bool CopyOnInsertionFailure { get; set; }
     public bool CheckForUpdates { get; set; }
@@ -81,6 +82,7 @@ public sealed class Preferences
         CleanupIdleMinutes = CleanupIdleMinutes,
         Device = Device,
         AutoInsert = AutoInsert,
+        InsertOnReturn = InsertOnReturn,
         CopyToClipboard = CopyToClipboard,
         CopyOnInsertionFailure = CopyOnInsertionFailure,
         CheckForUpdates = CheckForUpdates,
@@ -112,6 +114,7 @@ public sealed class Preferences
             EnterToSend == other.EnterToSend &&
             LiveTranscription == other.LiveTranscription &&
             AutoInsert == other.AutoInsert &&
+            InsertOnReturn == other.InsertOnReturn &&
             CopyToClipboard == other.CopyToClipboard &&
             CopyOnInsertionFailure == other.CopyOnInsertionFailure &&
             CheckForUpdates == other.CheckForUpdates &&

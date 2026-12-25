@@ -136,6 +136,7 @@ public partial class MainWindow
     {
         // Only an explicit click activates Sona. This intentionally ends automatic
         // insertion eligibility; recognition continues for review here.
+        if (waitingDraft is { BringBack: null }) StopWaiting();
         Pages.SelectedIndex = 0; Show(); WindowState = WindowState.Normal; Activate(); Draft.Focus();
     }
 

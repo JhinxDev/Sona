@@ -4,6 +4,7 @@ void Check(bool pass, string name) { if (!pass) throw new Exception(name); Conso
 ResponsivenessChecks.Run(Check);
 AppPathsChecks.Run(Check);
 HistoryPreservationChecks.Run(Check);
+ReturnWaitChecks.Run(Check);
 var preferences = new Preferences();
 Check(TextPipeline.Apply("Um, review codex with github.", preferences) == "review Codex with GitHub.", "Fillers and explicit vocabulary");
 Check(TextPipeline.Apply("Keep `um github` and https://example.com/um plus foo_bar.", preferences) == "Keep `um github` and https://example.com/um plus foo_bar.", "Protected code paths and URLs");

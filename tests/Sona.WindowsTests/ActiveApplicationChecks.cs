@@ -28,8 +28,12 @@ public static class ActiveApplicationChecks
         Check(context.Destination == target && !context.DestinationChanged && context.Label == "Codex", "Recording freezes the admitted destination");
         context.Observe(discord);
         Check(context.Destination == target && context.DestinationChanged && context.ActiveAppName == "Discord" && context.Label.StartsWith("Draft stays in Sona") && context.Label.Contains("Codex → Discord"), "Switching app shows retention and never silently retargets the draft");
+        context.DraftWaits = true;
+        Check(context.Label == "Draft waits for Codex", "With waiting drafts on, the label says where the draft will go");
         context.Observe(codex);
-        Check(context.DestinationChanged, "Leaving then returning cannot clear the retention warning");
+        Check(context.DestinationChanged && context.Label == "Draft waits for Codex", "Returning while recording keeps the waiting label, because the field still needs proof");
+        context.DraftWaits = false;
+        Check(context.DestinationChanged && context.Label.StartsWith("Draft stays in Sona"), "Leaving then returning cannot clear the retention warning");
         context.End(); context.Observe(discord);
         Check(context.Destination == null && !context.DestinationChanged && context.Label == "Active app: Discord", "Ending the session restores live idle labels");
         context.Begin(target, "Codex"); context.Observe(codex with { FocusEpoch = 1 });

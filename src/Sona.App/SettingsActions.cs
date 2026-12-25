@@ -28,7 +28,7 @@ public partial class MainWindow
         next.Style = (string)((ComboBoxItem)DraftStyle.SelectedItem).Content;
         next.Device = Device.SelectedItem is DeviceOption option ? option.Id : -1;
         next.SoundEffects = SoundEffects.IsChecked == true; next.PasteCompletedDraft = PasteCompletedDraft.IsChecked == true; next.EnterToSend = EnterToSend.IsChecked == true;
-        next.LiveTranscription = LiveTranscription.IsChecked == true; next.AutoInsert = AutoInsert.IsChecked == true; next.CopyToClipboard = CopyToClipboard.IsChecked == true;
+        next.LiveTranscription = LiveTranscription.IsChecked == true; next.AutoInsert = AutoInsert.IsChecked == true; next.InsertOnReturn = InsertOnReturn.IsChecked == true; next.CopyToClipboard = CopyToClipboard.IsChecked == true;
         next.CopyOnInsertionFailure = CopyOnInsertionFailure.IsChecked == true;
         next.CheckForUpdates = CheckUpdates.IsChecked == true; next.CloseToTray = CloseToTray.IsChecked == true;
         next.Startup = StartWithWindows.IsChecked == true; next.KeepHistory = KeepHistory.IsChecked == true;
@@ -47,7 +47,7 @@ public partial class MainWindow
         RefreshProtectionFields();
         foreach (var choice in new[] { SpeechLanguage, TranscriptionEngine, DraftStyle, Device, ShortcutMode, CleanupModelChoice, CleanupModeChoice, CleanupToneChoice, CleanupEngineChoice, CleanupIdleChoice, ThemeChoice })
             choice.SelectionChanged += (_, _) => RefreshSettingsActions();
-        foreach (var choice in new[] { SoundEffects, PasteCompletedDraft, EnterToSend, LiveTranscription, AutoInsert, CopyToClipboard, CopyOnInsertionFailure, CheckUpdates, CloseToTray, StartWithWindows, KeepHistory, CleanupEnabled })
+        foreach (var choice in new[] { SoundEffects, PasteCompletedDraft, EnterToSend, LiveTranscription, AutoInsert, InsertOnReturn, CopyToClipboard, CopyOnInsertionFailure, CheckUpdates, CloseToTray, StartWithWindows, KeepHistory, CleanupEnabled })
         { choice.Checked += (_, _) => RefreshSettingsActions(); choice.Unchecked += (_, _) => RefreshSettingsActions(); }
         CleanupModelChoice.SelectionChanged += (_, _) => RefreshCleanupModelDescription();
         CleanupInstructionsBox.TextChanged += (_, _) => RefreshSettingsActions();

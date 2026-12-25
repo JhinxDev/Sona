@@ -26,7 +26,7 @@ public partial class App : Application
             Shutdown(); return;
         }
         global::Sona.App.Windows.BoundedProcess.ContainApplication();
-        DispatcherUnhandledException += (_, args) => { args.Handled = true; if (MainWindow is MainWindow window) window.ReportError("An unexpected error occurred. Recording was stopped; your draft was not submitted."); };
+        DispatcherUnhandledException += (_, args) => { args.Handled = true; if (MainWindow is MainWindow window) { window.StopEverything(); window.ReportError("An unexpected error occurred. Recording was stopped; your draft was not submitted."); } };
         Audio.Transcriber.CleanupAbandoned();
         var main = new MainWindow(e.Args);
         MainWindow = main;

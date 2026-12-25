@@ -1,5 +1,26 @@
 # Owner-started Sona test
 
+## Short waiting draft check
+
+Turn on **Settings → Audio & typing → If I left the field, insert when I come back**
+and save. Use chats where an unsent test sentence does no harm.
+
+1. **Settings in the same app.** Click into a Claude chat, double-tap Ctrl+Windows and
+   start speaking. Open Claude's settings while you speak, then tap Ctrl+Windows to
+   stop. Expect the small notice **Draft waiting** and no text anywhere. Close the
+   settings and click into the chat box once. After about a second the whole draft
+   should appear there, once and unsent.
+2. **Another window.** Start in the same way, switch to another app, stop there and wait
+   for the notice. Go back to the chat. The draft should appear there.
+3. **Another chat.** Start in one chat, open a second chat while you speak, then stop.
+   The second chat must stay empty. Go back to the first chat. The draft should appear
+   there.
+4. **Stop it yourself.** Repeat step 2, but press the X on the notice. Nothing may appear
+   when you go back. The draft is still on Home in Sona.
+
+Report the step, the app and the text of the notice if something differs. `sona-agent
+status` shows the outcome without the text of the draft.
+
 ## Short 0.5.7 paste and Enter check
 
 1. With an empty composer focused, hold Ctrl+Windows, dictate a short phrase and

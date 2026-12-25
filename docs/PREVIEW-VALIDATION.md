@@ -1,3 +1,34 @@
+## December 25 waiting drafts
+
+This change is not released yet. Nobody has tried it by voice, so the owner check in
+[the owner test](../tools/owner-test.md#short-waiting-draft-check) is still open.
+
+What the Claude desktop app does was observed for about an hour of the owner's normal
+use. A read-only probe noted control identities, focus and page addresses, never text:
+
+- Another window in front and back again: the chat box keeps its identity and page.
+- Settings open in the same window and add `#settings/` to the page address. After
+  closing them, the focus is on the account button. The chat box is the same one.
+- All chats share one text box. Only the page address differs. The app often opens
+  another chat without any focus event, about 0.2 to 0.3 seconds after the click.
+
+Discord and Edge were only checked for a readable page address. Whether Discord keeps
+its text box after its settings close is not known.
+
+| Check | Result |
+| --- | --- |
+| `--insert-on-return-fixture`: the whole flow with pretend microphone, clipboard and windows | 161 checks passed, also with eight runs sharing one processor core |
+| `--return-reader-checks`: the real readers with a window that is never shown, pretend mouse buttons and keys handed over directly | 19 checks passed |
+| Core timing, page and settings rules | Part of the 508 passing Core checks |
+| Reading the page, the selection and a draft pasted by hand in a real Chrome 150 on a hidden desktop, outside the repository | 27 checks passed |
+| 82 rules broken one at a time in a copy | Every one was noticed by a test in this repository |
+| `tools/agent-smoke.ps1`: the real CLI and MCP server with an isolated copy of the app | 22 checks passed |
+| `tools/build.ps1` | Passed without warnings |
+
+These checks sent no real keys, opened no microphone and touched no clipboard. They do
+not prove a physical dictation into the Claude app. Only such a dictation shows that
+Windows reports a real click, and that the box in front in another program is read.
+
 ## November 13 successful owner 0.6.2 test
 
 The owner reported that 0.6.2 worked in Codex and repeated the test. Read-only

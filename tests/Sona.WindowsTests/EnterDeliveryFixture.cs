@@ -346,17 +346,17 @@ internal static class EnterDeliveryFixture
         File.WriteAllText(Path.Combine(output,"report.json"),JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true}));return report;
     }
     private sealed class Clock:TimeProvider{long now;public override long TimestampFrequency=>1000;public override long GetTimestamp()=>now;public void Advance(double seconds)=>now+=(long)(seconds*1000);}
-    private sealed class FakeDelivery:ICompletedDraftTransport {
-        public int Pastes,Enters,Unicodes;public bool CaptureFails;public uint? UnicodeResult;public uint Sequence=1;public string Clipboard="fixture prior clipboard",Payload="";
-        public object SaveClipboard()=>CaptureFails?throw new System.Runtime.InteropServices.ExternalException("Clipboard is unavailable."):Clipboard;public ClipboardChange SetClipboard(object? previous,string text){Clipboard=Payload=text;return new(ClipboardChangeStatus.Staged,++Sequence);}public uint ClipboardSequence=>Sequence;
+    internal sealed class FakeDelivery:ICompletedDraftTransport {
+        public Action? OnSave,OnStage,AfterPaste;public Action<int>? OnDelay;public int Pastes,Enters,Unicodes,Stages;public bool CaptureFails;public uint? UnicodeResult;public uint Sequence=1;public string Clipboard="fixture prior clipboard",Payload="",Content="";
+        public object SaveClipboard(){OnSave?.Invoke();return CaptureFails?throw new System.Runtime.InteropServices.ExternalException("Clipboard is unavailable."):Clipboard;}public ClipboardChange SetClipboard(object? previous,string text){Stages++;OnStage?.Invoke();Clipboard=Payload=text;return new(ClipboardChangeStatus.Staged,++Sequence);}public uint ClipboardSequence=>Sequence;
         public ClipboardChange RestoreClipboard(object? previous,uint expectedSequence){Clipboard=(string?)previous??"";return new(ClipboardChangeStatus.Restored,++Sequence);}
         public uint Unicode(string text){Unicodes++;Payload=text;return UnicodeResult??(uint)(text.Length*2);}
-        public bool Paste(){Pastes++;return true;}public bool Enter(){Enters++;return true;}public bool HoldAfterPaste{get;set;}public bool EnterHeld=>HoldAfterPaste&&(Pastes>0||Unicodes>0);
+        public bool Paste(){Pastes++;AfterPaste?.Invoke();return true;}public bool Enter(){Enters++;return true;}public bool HoldAfterPaste{get;set;}public bool EnterHeld=>HoldAfterPaste&&(Pastes>0||Unicodes>0);
         public bool Unreadable{get;set;}
         public bool Partial{get;set;}
-        public Action? AfterPastedRead{get;set;}public string? ReadText(DraftTarget target){if(Pastes>0)AfterPastedRead?.Invoke();return Unreadable?null:Pastes>0||Unicodes>0?(Partial?Payload[..Math.Min(4,Payload.Length)]:Payload):"";}public Task Delay(int milliseconds)=>Task.CompletedTask;
+        public Action? AfterPastedRead{get;set;}public string? ReadText(DraftTarget target){if(Pastes>0)AfterPastedRead?.Invoke();return Unreadable?null:Content+(Pastes>0||Unicodes>0?(Partial?Payload[..Math.Min(4,Payload.Length)]:Payload):"");}public Task Delay(int milliseconds){OnDelay?.Invoke(milliseconds);return Task.CompletedTask;}
     }
-    private sealed class Capture:IWaveIn{
+    internal sealed class Capture:IWaveIn{
         public bool Started,Disposed;public WaveFormat WaveFormat{get;set;}=new(16000,16,1);public event EventHandler<WaveInEventArgs>? DataAvailable;public event EventHandler<StoppedEventArgs>? RecordingStopped;
         public Exception? StopError { get; init; }
         public void StartRecording()=>Started=true;public void StopRecording()=>RecordingStopped?.Invoke(this,new StoppedEventArgs(StopError));public void Dispose()=>Disposed=true;public void Emit(byte[] bytes)=>DataAvailable?.Invoke(this,new WaveInEventArgs(bytes,bytes.Length));

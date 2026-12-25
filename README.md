@@ -91,6 +91,11 @@ transcripts stay on this PC.
 - **Optional Enter-to-send.** During hands-free recording, Enter waits for the
   complete draft, inserts once, verifies the inserted text in the same composer,
   and only then submits. Focus, field identity and readback guard every step.
+- **Optional waiting draft.** Open something else while you speak, such as your chat
+  app's settings. The finished draft waits up to three minutes and goes into the text
+  box where you started once you are back in it. Sona proves the box and the page
+  first, never moves a window and never presses Enter for you.
+  [How it works](docs/ENTER-DELIVERY.md#a-draft-that-waits-for-its-text-box).
 - **A reviewable draft by default.** Home keeps the original transcript and an
   editable result, with one-click Copy, Use original, Clear draft, local save,
   correction learning and export (`.md`, `.txt` or `.json`). A focus change
@@ -227,6 +232,10 @@ protection and update checks all start disabled on a new profile. Optional local
 history is capped at 200 text entries and stores no audio. Recordings are deleted
 after transcription.
 
+If you let drafts wait for their text box, Sona compares the address and title of the
+page around that box. It keeps them only as a one-way code in memory, and only while
+that setting is on.
+
 ## Measured performance
 
 On one RTX 4080 SUPER across 8 English and 8 French clips:
@@ -245,6 +254,8 @@ not predict your voice or end-to-end delay. [Model details](docs/PARAKEET.md).
   it is not code-signed yet, so Windows SmartScreen may prompt on first run.
 - No macOS or Linux build. The native app depends on WPF and Windows-only capture,
   hotkey, insertion and model-runtime APIs; a port would be a separate project.
+- A draft can wait for its text box only on websites and in apps built on them, where
+  a page address shows which chat is open. Elsewhere it stays in Sona.
 - Automatic insertion while a browser suggestion or list item has accessibility
   focus is unsupported, and Windows UIPI prevents standard-privilege apps from
   sending input into an Administrator-elevated window unless Sona matches its

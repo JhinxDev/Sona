@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Drafts that wait for their text box** (optional, off by default):
+  - Add **If I left the field, insert when I come back** under Settings → Audio &
+    typing. Open something else while you dictate, such as your chat app's settings.
+    The finished draft waits up to 3 minutes and goes in once you are back in the box
+    where you started.
+  - Prove the window, program, text box and page first, so the draft does not land in
+    another box or chat. Sona never presses Enter for a waiting draft, never moves a
+    window and never replaces selected text. The X on the notice stops the wait and keeps
+    the draft in Sona. Another dictation takes its place only once it has text.
+  - While the setting is on, a draft no longer lands in another chat that you opened in
+    the same text box while speaking. It waits for the first chat instead.
+  - Works on websites and in apps built on them, such as Claude.
+  - Add `insertOnReturn` to the CLI and MCP settings, and `waitingForReturn` to status.
 - **Documentation**: move the `README.md` header to the shared centered layout
   with a live latest-release badge and a short project summary, and correct the
   note that called the current release a pre-release.

@@ -7,6 +7,11 @@ public partial class MainWindow
 {
     internal Func<uint>? ClipboardSequenceForTests { get; set; }
     private uint ClipboardSequence() => arguments.Contains("--test-ui") ? ClipboardSequenceForTests?.Invoke() ?? 0 : GetClipboardSequenceNumber();
+    private void CopyText(string text)
+    {
+        if (arguments.Contains("--test-ui") && ClipboardForTests != null) ClipboardForTests(text);
+        else Clipboard.SetText(text);
+    }
     private void RecoverClipboard(string text, uint expected, bool usedPaste, TargetCaptureStatus? rejected = null)
     {
         // Any direct-input attempt, including zero/partial/unconfirmed input,

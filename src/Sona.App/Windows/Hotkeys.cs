@@ -37,6 +37,12 @@ public sealed class Hotkeys : IDisposable
     private long admissionEpoch;
     private int admitsHold = 1;
     private int disposed;
+    private long lastPressAt;
+    /// <summary>
+    /// When a key last went to the app in front. Only the time, never which key. A modifier
+    /// alone changes nothing there, and an Enter that Sona keeps for itself never arrives.
+    /// </summary>
+    internal long LastPressAt => Interlocked.Read(ref lastPressAt);
     private const uint ResetMessage = 0x8001;
     private const uint BaselineMessage = 0x8002;
     private const uint ReconcileMessage = 0x8003;
@@ -114,24 +120,27 @@ public sealed class Hotkeys : IDisposable
     }
     private nint OnKey(int code, nint message, nint data)
     {
-        if (code >= 0 && Volatile.Read(ref disposed) == 0 && (message == 0x100 || message == 0x101 || message == 0x104 || message == 0x105))
-        {
-            var key = Marshal.ReadInt32(data); var completing = awaitingResult?.Invoke() == true;
-            var pressed = message == 0x100 || message == 0x104;
-            if (pressed && key is (0x11 or 0xA2 or 0xA3 or 0x5B or 0x5C) &&
-                Interlocked.Read(ref activeGeneration) == 0 && Interlocked.Read(ref startingGeneration) == 0)
-            {
-                var normalized = key == 0x11 ? 0xA2 : key;
-                gesture.SyncReleasedKeys(k => k == normalized || Held(k));
-            }
-            var submitFocusEpoch = key == 0x0D && (gesture.PendingSubmit || Interlocked.Read(ref activeGeneration) != 0 && !activeIsHold || completing)
-                ? readSubmitFocusEpoch?.Invoke() : null;
-            var change = gesture.Key(key, pressed, Now, (Marshal.ReadInt32(data, 8) & 0x10) != 0, toggleMode(), submitFocusEpoch.HasValue, completing);
-            // Capture the focus stamp with this key event, without calling UI Automation on the hook thread.
-            if (change.Action == HoldAction.QueueSend) queueResultSend?.Invoke(); else Dispatch(change, submitFocusEpoch);
-            if (change.Suppress) return 1;
-        }
+        if (code >= 0 && Volatile.Read(ref disposed) == 0 && (message == 0x100 || message == 0x101 || message == 0x104 || message == 0x105) &&
+            TakeKey(Marshal.ReadInt32(data), message == 0x100 || message == 0x104, (Marshal.ReadInt32(data, 8) & 0x10) != 0)) return 1;
         return CallNextHookEx(keyboardHook, code, message, data);
+    }
+    /// <returns>True when Sona keeps the key for itself.</returns>
+    internal bool TakeKey(int key, bool pressed, bool injected)
+    {
+        var completing = awaitingResult?.Invoke() == true;
+        if (pressed && key is (0x11 or 0xA2 or 0xA3 or 0x5B or 0x5C) &&
+            Interlocked.Read(ref activeGeneration) == 0 && Interlocked.Read(ref startingGeneration) == 0)
+        {
+            var normalized = key == 0x11 ? 0xA2 : key;
+            gesture.SyncReleasedKeys(k => k == normalized || Held(k));
+        }
+        var submitFocusEpoch = key == 0x0D && (gesture.PendingSubmit || Interlocked.Read(ref activeGeneration) != 0 && !activeIsHold || completing)
+            ? readSubmitFocusEpoch?.Invoke() : null;
+        var change = gesture.Key(key, pressed, Now, injected, toggleMode(), submitFocusEpoch.HasValue, completing);
+        if (pressed && !change.Suppress && key is not (>= 0x10 and <= 0x12 or >= 0xA0 and <= 0xA5 or 0x5B or 0x5C)) Interlocked.Exchange(ref lastPressAt, Environment.TickCount64);
+        // Capture the focus stamp with this key event, without calling UI Automation on the hook thread.
+        if (change.Action == HoldAction.QueueSend) queueResultSend?.Invoke(); else Dispatch(change, submitFocusEpoch);
+        return change.Suppress;
     }
     private void Dispatch(HoldChange change, long? submitFocusEpoch = null)
     {

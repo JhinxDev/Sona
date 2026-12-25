@@ -12,6 +12,7 @@ internal sealed record RecordingWindow(nint Window, int OwnerProcessId);
 public sealed partial class Insertion : IDisposable
 {
     private long focusEpoch;
+    private long focusChangedAt;
     private readonly WinEventDelegate callback;
     private readonly nint hook;
     private readonly nint foregroundHook;
@@ -20,16 +21,23 @@ public sealed partial class Insertion : IDisposable
     private readonly Func<bool>? readModifiers;
     private readonly Func<string, uint>? send;
     internal long FocusEpoch => Interlocked.Read(ref focusEpoch);
-    public Insertion() { callback = (_, _, hwnd, _, _, _, _) => ObserveFocusEvent(GetAncestor(hwnd, 2), GetForegroundWindow()); hook = SetWinEventHook(0x8005, 0x8005, 0, callback, 0, 0, 0); foregroundCallback = (_, _, _, _, _, _, _) => Interlocked.Increment(ref focusEpoch); foregroundHook = SetWinEventHook(3, 3, 0, foregroundCallback, 0, 0, 0); }
+    internal long FocusChangedAt => Interlocked.Read(ref focusChangedAt);
+    internal Func<long>? ClockForTests { get; set; }
+    internal long Now => ClockForTests?.Invoke() ?? Environment.TickCount64;
+    // Nothing was sent, because focus, keys or the clipboard moved at the last moment.
+    // Only then is a later attempt free of duplicates.
+    internal bool LastRefusedBeforeInput { get; private set; }
+    public Insertion() { callback = (_, _, hwnd, _, _, _, _) => ObserveFocusEvent(GetAncestor(hwnd, 2), GetForegroundWindow()); hook = SetWinEventHook(0x8005, 0x8005, 0, callback, 0, 0, 0); foregroundCallback = (_, _, _, _, _, _, _) => FocusMoved(); foregroundHook = SetWinEventHook(3, 3, 0, foregroundCallback, 0, 0, 0); }
     internal Insertion(Func<DraftTarget?> readTarget, Func<bool> readModifiers, Func<string, uint> send) { callback = (_, _, _, _, _, _, _) => { }; this.readTarget = readTarget; this.readModifiers = readModifiers; this.send = send; }
     internal void ObserveFocusEvent(nint eventRoot, nint foreground)
     {
         // Accessibility providers can report focus inside a background window.
         // That is not a change to the user's foreground destination. Unknown
         // events still invalidate capture, as do all foreground field changes.
-        if (eventRoot == 0 || foreground == 0 || eventRoot == foreground)
-            Interlocked.Increment(ref focusEpoch);
+        if (eventRoot == 0 || foreground == 0 || eventRoot == foreground) FocusMoved();
     }
+    // The time comes first: whoever sees the new number also sees when it changed.
+    private void FocusMoved() { Interlocked.Exchange(ref focusChangedAt, Now); Interlocked.Increment(ref focusEpoch); }
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint hwnd, uint flags);
     public DraftTarget? Capture() => CaptureWithStatus().Target;
     public static string AppName(DraftTarget? target)
@@ -118,18 +126,22 @@ public sealed partial class Insertion : IDisposable
     public bool IsForegroundCurrent(DraftTarget? target) => target != null && target.Window == GetForegroundWindow() && GetWindowThreadProcessId(target.Window, out var owner) != 0 && owner == target.OwnerProcessId && target.FocusEpoch == FocusEpoch;
     public static bool Same(DraftTarget? target, DraftTarget? current) => target != null && current != null && target.Window == current.Window && target.ProcessId == current.ProcessId && target.OwnerProcessId == current.OwnerProcessId && target.RuntimeId.SequenceEqual(current.RuntimeId) && target.FocusEpoch == current.FocusEpoch;
     internal static bool SameFieldIdentity(DraftTarget? target, DraftTarget? current) => target != null && current != null && target.Window == current.Window && target.ProcessId == current.ProcessId && target.OwnerProcessId == current.OwnerProcessId && target.RuntimeId.SequenceEqual(current.RuntimeId);
-    public async Task<(bool Inserted, string Detail)> InsertAsync(DraftTarget? target, string text, CancellationToken cancellation = default)
+    private (bool Inserted, string Detail) RefuseBeforeInput(string detail) { LastRefusedBeforeInput = true; return (false, detail); }
+    public async Task<(bool Inserted, string Detail)> InsertAsync(DraftTarget? target, string text, CancellationToken cancellation = default, Func<bool>? samePage = null)
     {
+        LastRefusedBeforeInput = false;
         if (target == null) return (false, "Focus an editable field, then use the recording shortcut. Your transcript is ready to copy.");
         for (var i = 0; i < 30 && ModifiersDown(); i++) await Task.Delay(20, cancellation);
+        // The same rules as for a paste: the known page has to match, and any click or key starts over.
+        var settled = samePage == null ? default : await LetPageSettleAsync(milliseconds => PasteTransportForTests?.Delay(milliseconds) ?? Task.Delay(milliseconds, cancellation));
         cancellation.ThrowIfCancellationRequested();
-        if (ModifiersDown()) return (false, "Release the modifier keys before inserting. Your transcript is safe here.");
+        if (ModifiersDown()) return RefuseBeforeInput("Release the modifier keys before inserting. Your transcript is safe here.");
         if (text.Any(char.IsControl)) return (false, "This draft contains line breaks or control characters. Copy it explicitly for this app.");
         if (text.Length > 6000) return (false, "This draft is too long for safe typing. Copy it explicitly.");
         var input = BuildUnicodeInput(text);
         // One OS batch, only Unicode packets. No Return/Tab/navigation keys or clipboard mutations.
-        if (!Same(target, Capture())) return (false, "Focus changed. Your transcript stayed here instead of going into another field.");
-        if (ModifiersDown()) return (false, "A modifier key changed before insertion. Your transcript is safe here.");
+        if (samePage?.Invoke() == false || !Same(target, Capture())) return RefuseBeforeInput("Focus changed. Your transcript stayed here instead of going into another field.");
+        if (samePage != null && (CountClicks(), LastKeyAt) != settled || ModifiersDown()) return RefuseBeforeInput("A modifier key changed before insertion. Your transcript is safe here.");
         cancellation.ThrowIfCancellationRequested();
         var sent = send != null ? send(text) : SendInput((uint)input.Length, input, Marshal.SizeOf<Input>());
         if (sent == 0) return (false, ProcessElevation.IsHigherPrivilegeThanCurrent(target.OwnerProcessId)

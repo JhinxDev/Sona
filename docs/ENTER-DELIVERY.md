@@ -1,3 +1,85 @@
+# A draft that waits for its text box
+
+Sometimes you need to open something else while you are still speaking, for
+example the settings of the chat app you are dictating into. Turn on **If I left
+the field, insert when I come back** under **Settings → Audio & typing**. The
+finished draft then waits for the text box where you started. The setting is off
+by default and needs **Insert into the original field when it is still focused**.
+
+1. Dictate as usual and open whatever you need. You can stop the recording there.
+2. A small notice says **Draft waiting**. Nothing goes into the other app.
+3. Go back to the text box where you started. Once your keys and mouse have been
+   quiet for about a second, Sona inserts the whole draft there, once.
+
+After you close the settings of the Claude app, click into the chat box once. The
+focus is then usually on the account button, not in the box.
+
+| What happens | What Sona does |
+| --- | --- |
+| You are in another text box, chat, page or app | Keeps waiting |
+| Something covers the box, or the box is gone | Keeps waiting in case it comes back |
+| Text is selected in the box | Keeps waiting, so nothing is overwritten |
+| You press the X on the notice | Stops waiting |
+| Three minutes pass, or the window is closed | Stops waiting and says so |
+| You edit, copy, clear, open or insert the draft yourself | Stops waiting |
+| You start another dictation | Keeps waiting until that one has text. Then the new draft takes its place |
+| You lock the PC, or it goes to sleep | Stops waiting |
+
+The draft stays in Sona whenever the wait ends without an insertion. With **Copy a
+recovery draft when insertion cannot start** on, Sona also makes the usual recovery
+copy, unless you stopped the wait or took the draft over yourself. While a draft
+waits, it is not on the clipboard. Only **Always replace the clipboard with completed
+dictation** puts it there. You may then have pasted it by hand before Sona does. If the
+box already contains the draft, or you pressed a key there after coming back, Sona does
+not insert it. It says **Check the draft** instead.
+
+Sona never presses Enter for a draft that waited, even if you ended the recording
+with Enter. Review the message and send it yourself.
+
+## How Sona knows that it is the right box
+
+The window, the program, the text box and the page all have to match the start of
+the recording. The page matters because an app can use one and the same text box
+for every chat. The Claude app does. Sona therefore compares the page address. If
+the address does not end in the ID of a chat, the page title and the name of the text
+box have to match as well. Sona checks everything again right before it pastes. A
+click or a key press at that moment stops the attempt. Sona tries again later, with
+three attempts at most.
+
+While the setting is on, the page has to match for ordinary insertion too. If you
+switch to another chat while you speak, the draft waits for the first one instead
+of landing in the second. An app needs a moment to open the chat you clicked, so an
+insertion waits until half a second after your last click or key press. If you press
+nothing, there is no extra pause. If you keep typing, the draft waits for a break.
+
+This works on websites and in apps built on them, such as Claude. Other apps have no
+page address, and some messengers show the same bare address for every chat. There
+nothing changes: the draft stays in Sona, as with the setting off. A page that changes
+its own address while you speak counts as another page. An app can also build a new
+text box after you close a panel. Sona cannot prove that it is the same one, so the
+draft stays in Sona after the three minutes. Discord has not been tested for that.
+
+One limit remains. If an app shows the same address, page title and text box name for
+two chats, Sona cannot tell them apart.
+
+## Why Sona does not bring the window back
+
+Windows usually lets only the app you are using change the window in front, so it
+would not work reliably. It could also catch your next key presses while you type
+somewhere else. Waiting until you are back avoids both.
+
+## What Sona looks at
+
+Only while the setting is on, Sona reads the address and title of the page around
+the text box and the name of the box. It keeps a one-way code of them, in memory
+only. It also notices that a mouse button was pressed and checks whether text is
+selected in the box. For the short pause it uses the time of the last key press,
+which the shortcut listener keeps in memory, never which key it was. None of this
+is saved, logged or shown to agents.
+
+As with every paste, Sona reads the text of the box to check that the whole draft
+arrived. That text stays in memory too.
+
 # Current behavior in 0.6.2
 
 Hold Ctrl+Windows, speak, and release to paste an unsent draft. Double-tap for

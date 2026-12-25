@@ -91,7 +91,10 @@ internal sealed class RecordingDestinationContext
     public bool DestinationChanged { get; private set; }
     public bool WindowDeparted { get; private set; }
     public bool IsRecordingContext { get; private set; }
+    /// <summary>The finished draft will wait for its text box instead of staying in Sona.</summary>
+    public bool DraftWaits { get; set; }
     public string Label => !IsRecordingContext ? "Active app: " + ActiveAppName : Destination == null ? "Draft only · " + ActiveAppName
+        : DestinationChanged && DraftWaits ? "Draft waits for " + DestinationName
         : DestinationChanged ? "Draft stays in Sona · " + (ActiveAppName == DestinationName ? DestinationName + " focus changed" : DestinationName + " → " + ActiveAppName) : DestinationName;
     public void Observe(ActiveApplication app)
     {

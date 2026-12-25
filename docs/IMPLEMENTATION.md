@@ -1,5 +1,46 @@
 # Changelog & Architecture Notes
 
+## December 25 waiting drafts
+
+The optional `InsertOnReturn` setting lets a finished draft wait for the text box
+where the dictation started. [What the user sees](ENTER-DELIVERY.md).
+
+- `Sona.Core/ReturnWait.cs` decides when a look is allowed: window open and in front,
+  focus settled for 600 ms, no key or click for one second, at most three minutes and
+  three refused attempts. It reads no clock and no window, so tests cover it fully.
+- `Sona.Core/FieldPlace.cs` turns the page addresses around a box into an HMAC code
+  with a key that dies with the process. An address that ends in an ID is enough.
+  Otherwise the title and the name of the box are part of the code, because an ID
+  further ahead may name a workspace or an account. A bare start page or a page without
+  a web address gives no code, and then no draft waits.
+- `Windows/FieldPlaceReader.cs` reads those addresses, selections, clicks and the time
+  of the last key from `Hotkeys`.
+- `InsertOnReturn.cs` (part of `MainWindow`) owns the waiting draft. A 50 ms timer
+  reads cheap window states. The look at the box runs off the UI thread. It requires
+  `SameFieldIdentity`, the same `FieldPlace`, no selection and an unchanged focus epoch.
+- `PasteAsync` and `InsertAsync` take an optional `samePage` check. It runs before the
+  clipboard is staged, right before the paste and before a requested Enter. With it, a
+  click or key in the last half second first gets time to open another chat. A new one
+  stops the attempt, and so does pressing on for a whole second. After the paste only
+  clicks count, because the key listener also sees Sona's own Ctrl+V.
+  `LastRefusedBeforeInput` marks refusals where nothing was sent, because only those
+  may be tried again without risking a duplicate. `LastClipboardRestored` tells Sona's
+  own clipboard changes from a copy by the owner.
+- Another recording sets the waiting draft aside. If that recording is cancelled, fails
+  or brings no text, the draft goes on waiting. Only a finished dictation replaces it.
+
+The page is read when a recording starts and again a second later. An app can still
+be opening the chat that was clicked just before. A shorter dictation waits for
+that reading before delivery, for one second at most. The same check guards direct
+insertion while the setting is on, because the Claude app reuses one box for all chats
+and often switches them without a focus event. With the setting off, no page is read
+and delivery works as before.
+
+`--insert-on-return-fixture <fresh directory>` runs the whole flow with a pretend
+microphone, speech engine, clipboard, window and page. `--return-reader-checks` runs
+the real readers against real controls in a window that is never shown. Neither needs
+an installed model, so both run in CI too.
+
 ## November 24 overhaul, 0.7.0
 
 Sona 0.7.0 completes a full reliability, security, performance, UX, and CI

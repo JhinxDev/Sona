@@ -234,7 +234,9 @@ public partial class MainWindow
         if (sender is not Button { Tag: HistoryItem item }) return;
         try
         {
-            Clipboard.SetText(item.Draft);
+            // A waiting draft that the owner takes from here must not arrive a second time.
+            if (waitingDraft?.Text == item.Draft) StopWaiting();
+            CopyText(item.Draft);
             HistoryResult.Text = "History draft copied to clipboard.";
         }
         catch (System.Runtime.InteropServices.COMException)

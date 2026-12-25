@@ -12,6 +12,11 @@ the insertion target null. Unknown/no-field states start with a quiet neutral
 glyph and no negative label; raw descriptions remain in accessible identity
 metadata and tooltips. Home keeps the accurate text-field eligibility warning.
 
+After you leave the text box, the identity row says **Draft stays in Sona**. With
+**If I left the field, insert when I come back** on, it says **Draft waits for** and
+the app's name instead. After the recording the small notice reads **Draft waiting**
+until you are back, and its X stops the wait.
+
 Live text shows at most two recent phrases, measured to fit two 17 DIP lines.
 It has no scroll bar and does not grow with the complete transcript. Home and
 Open draft retain the complete text. Transcribing, Polishing and Preparing your

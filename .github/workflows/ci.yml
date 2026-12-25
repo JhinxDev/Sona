@@ -63,6 +63,7 @@ jobs:
           $checks = @(
             @('--owned-clipboard-checks'),
             @('--completed-paste-fixture'),
+            @('--insertion-fixture'),
             @('--capture-policy-checks'),
             @('--sound-feedback-checks'),
             @('--history-range-checks'),
@@ -73,7 +74,9 @@ jobs:
             @('--theme-startup-fixture'),
             @('--presentation-fixture'),
             @('--history-controls-fixture', (Join-Path $proof 'history-controls')),
-            @('--history-controls-no-retention-fixture', (Join-Path $proof 'history-controls-noret'))
+            @('--history-controls-no-retention-fixture', (Join-Path $proof 'history-controls-noret')),
+            @('--insert-on-return-fixture', (Join-Path $proof 'insert-on-return')),
+            @('--return-reader-checks')
           )
           foreach ($argsList in $checks) {
             Write-Host "Running $($argsList -join ' ')"
