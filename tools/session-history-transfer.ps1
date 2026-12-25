@@ -3,7 +3,7 @@
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName System.Security
 . (Join-Path $PSScriptRoot 'resolve-physical-file.ps1')
-. (Join-Path $PSScriptRoot 'resolve-sona-window.ps1')
+. (Join-Path $PSScriptRoot 'quiet-sona-window.ps1')
 function Get-SonaTransferField($Window,[string]$Id){
     return $Window.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,$Id))
 }
@@ -68,7 +68,7 @@ function Wait-SonaOwnedStartup([scriptblock]$ReadReply,[scriptblock]$IsExactProc
     throw 'Owned startup did not become idle within its bound; preserve recovery.'
 }
 function Get-SonaTransferCount($Window){
-    (Get-SonaTransferField $Window 'HistoryTab').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Use-SonaControl $Window 'HistoryTab' Select
     $text=(Get-SonaTransferField $Window 'HistoryCountPreview').Current.Name
     if($text -notmatch '^(\d+) recent records? in All recent history\. (\d+) saved'){throw 'Use unfiltered All recent history before a session transfer.'}
     return @{Recent=[int]$Matches[1];Saved=[int]$Matches[2]}
@@ -89,14 +89,14 @@ function Wait-SonaTransferNativeSave([scriptblock]$ReadReply,[scriptblock]$IsExp
 function Set-SonaTransferRetention([int]$ProcessId,[bool]$Enabled){
     $null=Get-SonaTransferStatus $ProcessId
     $window=Get-SonaTransferWindow $ProcessId
-    (Get-SonaTransferField $window 'SettingsTab').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    (Get-SonaTransferField $window 'SettingsPrivacyNav').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Use-SonaControl $window 'SettingsTab' Select
+    Use-SonaControl $window 'SettingsPrivacyNav' Select
     $toggle=(Get-SonaTransferField $window 'KeepHistory').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
     # A matching checkbox may still be a pending edit after an interrupted save.
     # The active preference and native pending state must settle before returning.
     if(($toggle.Current.ToggleState -eq 'On') -eq $Enabled){
         if(!(Get-SonaTransferStatus $ProcessId).unsavedSettings){return}
-    }else{$toggle.Toggle()}
+    }else{Use-SonaControl $window 'KeepHistory' Toggle}
     $button=$null
     for($attempt=0;$attempt -lt 30;$attempt++){
         $button=Get-SonaTransferField $window 'SavePreferencesButton'
@@ -106,7 +106,7 @@ function Set-SonaTransferRetention([int]$ProcessId,[bool]$Enabled){
         $button=$null;Start-Sleep -Milliseconds 100
     }
     if(!$button){throw 'The native preference save is unavailable; session preserved.'}
-    $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Use-SonaControl $window 'SavePreferencesButton' Invoke
     $agent=Join-Path (Split-Path (Get-Process -Id $ProcessId -ErrorAction Stop).Path) 'sona-agent.exe'
     $read={
         return @{State=(((& $agent status)-join "`n")|ConvertFrom-Json);Voice=(((& $agent protection status)-join "`n")|ConvertFrom-Json)}

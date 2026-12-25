@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Upgrade tool**: `tools/upgrade.ps1` works while Sona is closed to the tray, never brings Sona to the front, and puts the new version back in the tray.
+
 ## 0.9.0 - No draft in another chat, and drafts that wait for their text box
 
 - **No draft in another chat**:

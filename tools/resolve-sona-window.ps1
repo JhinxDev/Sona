@@ -28,12 +28,19 @@ public static class SonaWindowResolver
 
     public static IntPtr FindMainWindow(int targetProcessId)
     {
+        return FindMainWindow(targetProcessId, false);
+    }
+
+    // Among hidden windows the match has to be the only one.
+    public static IntPtr FindMainWindow(int targetProcessId, bool hiddenToo)
+    {
         IntPtr found = IntPtr.Zero;
+        var matches = 0;
         EnumWindows((hwnd, lParam) =>
         {
             uint pid;
             GetWindowThreadProcessId(hwnd, out pid);
-            if (pid != (uint)targetProcessId || !IsWindowVisible(hwnd))
+            if (pid != (uint)targetProcessId || !hiddenToo && !IsWindowVisible(hwnd))
             {
                 return true;
             }
@@ -49,11 +56,12 @@ public static class SonaWindowResolver
             if (string.Equals(titleBuf.ToString(), "Sona", StringComparison.Ordinal))
             {
                 found = hwnd;
-                return false;
+                matches++;
+                return hiddenToo;
             }
             return true;
         }, IntPtr.Zero);
-        return found;
+        return matches == 1 ? found : IntPtr.Zero;
     }
 
     public static bool CloseMainWindow(int targetProcessId)

@@ -223,6 +223,17 @@ profile split with the no-overwrite encrypted recovery procedure in
 [Discord setup](DISCORD-SETUP.md#retained-setup-missing-after-a-desktop-handoff).
 Terminal-side file existence alone does not prove desktop profile visibility.
 
+The upgrader works while Sona is closed to the tray, and it never brings Sona to
+the front. It shows a hidden window minimized for as long as it needs to read it.
+The new version then goes back to the tray, and so does the old one if the upgrade
+stops before Quit. An owner who opens the window in the meantime keeps it open.
+`tools/quiet-sona-window.ps1` owns this. Two things would activate the window:
+
+- WPF does so when a page is chosen. A Windows style prevents that while a tool works.
+- The `System.Windows.Automation` classes put the focus on a control before they use
+  it. They have no switch for that, so tools only read with them. `Use-SonaControl`
+  goes through `IUIAutomation2` with `AutoSetFocus` off.
+
 Session-only History must also survive the restart. The upgrader refuses normal
 Quit when recent entries exist with History storage Off unless the operator uses
 `-PreserveSessionHistory`. The finite transfer requires clean, unpaused preferences,
@@ -251,8 +262,9 @@ status replies and no owner process.
 `tools/session-history-upgrade-checks.ps1 -PackageDirectory <qualified-package>
 -OutputRoot <fresh-sona-upgrade-rehearsal-guid>` covers success; `-FailurePoint
 AfterStage`, `HistoryChanged`, `QuitInFlight`, and `-WithoutTransfer` cover the
-failure boundaries. Each run uses its own marked profile and disables microphone
-and Discord. Test UI windows now start offscreen without activation.
+failure boundaries. `-ClosedToTray` runs any of them with Sona closed to the tray.
+Each run uses its own marked profile and disables microphone and Discord. Test UI
+windows start offscreen, and the checks fail if one was ever activated.
 
 The exact candidate just launched by the guarded updater now has a separate
 read-only startup wait. It rechecks PID, executable path and process start time
