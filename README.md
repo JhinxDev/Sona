@@ -1,29 +1,37 @@
-<div align="center">
+<p align="center">
+  <img src="src/Sona.App/Assets/Sona.png" width="88" height="88" alt="Sona" />
+</p>
 
-<img src="src/Sona.App/Assets/Sona.png" width="96" height="96" alt="Sona icon" />
+<h1 align="center">Sona</h1>
 
-# Sona
+<p align="center">
+  <strong>Local voice dictation for Windows. Your voice, your words, on your PC.</strong>
+</p>
 
-**Local voice dictation for Windows. Your voice, your words, on your PC.**
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-E11D48?style=flat-square" alt="License: MIT" /></a>
+  <a href="https://github.com/JhinxDev/Sona/releases/latest"><img src="https://img.shields.io/github/v/release/JhinxDev/Sona?style=flat-square&color=A855F7" alt="Latest release" /></a>
+  <img src="https://img.shields.io/badge/status-Beta-7C5CFF?style=flat-square" alt="Status: Beta" />
+  <img src="https://img.shields.io/badge/platform-Windows%20x64-0078D4?style=flat-square" alt="Platform: Windows x64" />
+  <a href="https://github.com/JhinxDev/Sona/actions/workflows/ci.yml"><img src="https://github.com/JhinxDev/Sona/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
+  <a href="https://github.com/JhinxDev/Sona/actions/workflows/windows-clipboard.yml"><img src="https://github.com/JhinxDev/Sona/actions/workflows/windows-clipboard.yml/badge.svg?branch=main" alt="Clipboard CI" /></a>
+</p>
 
-[![MIT License](https://img.shields.io/badge/license-MIT-FF3B5C?style=flat-square)](LICENSE)
-![Status: Beta](https://img.shields.io/badge/status-Beta-7C5CFF?style=flat-square)
-![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-0078D4?style=flat-square)
-[![Latest Release](https://img.shields.io/github/v/release/JhinxDev/Sona?style=flat-square&color=7C5CFF)](https://github.com/JhinxDev/Sona/releases/latest)
-[![CI](https://github.com/JhinxDev/Sona/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JhinxDev/Sona/actions/workflows/ci.yml)
-[![Clipboard CI](https://github.com/JhinxDev/Sona/actions/workflows/windows-clipboard.yml/badge.svg?branch=main)](https://github.com/JhinxDev/Sona/actions/workflows/windows-clipboard.yml)
+<p align="center">
+  <a href="https://github.com/JhinxDev/Sona/releases/latest">Download Latest Windows Installer</a> ·
+  <a href="docs/INSTALL.md">Install Guide</a> ·
+  <a href="#what-works">What Works</a> ·
+  <a href="#build-and-run">Build and Run</a> ·
+  <a href="#privacy-and-network-calls">Privacy</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-[Download Latest Windows Installer](https://github.com/JhinxDev/Sona/releases/latest) · [Install Guide](docs/INSTALL.md) · [Latest Release Notes](https://github.com/JhinxDev/Sona/releases/latest) · [Changelog](CHANGELOG.md)
-
-</div>
-
----
-
-Sona turns speech into text in your focused app using Qwen3-ASR, Parakeet,
-Nemotron 3.5, or Whisper on your own computer. Keep models warm for quick reuse,
-polish wording locally with harness-grade cleanup, add your vocabulary, keep a
-reviewable draft, and mute your Discord microphone while you dictate. No Sona
-account, no subscription and no cloud speech service.
+**Sona** is local voice dictation for Windows that turns speech into text in your
+focused app, using Qwen3-ASR, Parakeet, Nemotron 3.5 or Whisper on your own
+computer. It keeps a reviewable draft, and can polish wording locally and mute
+your Discord microphone while you dictate. There is no Sona account, no
+subscription and no cloud speech service. Built by a solo developer; report edge
+cases or bugs on [GitHub Issues](https://github.com/JhinxDev/Sona/issues).
 
 Sona is an **early Beta release**. The published Windows installer on [GitHub Releases](https://github.com/JhinxDev/Sona/releases/latest) is an unsigned preview with SHA-256 checksums. See the [install guide](docs/INSTALL.md) for first-run setup and uninstall instructions. Build-from-source instructions are below.
 
@@ -234,7 +242,7 @@ not predict your voice or end-to-end delay. [Model details](docs/PARAKEET.md).
 ## Known limitations
 
 - Windows x64 only. A per-user installer is published on the Releases page, but
-  it is not code-signed yet and the release is marked as an early pre-release.
+  it is not code-signed yet, so Windows SmartScreen may prompt on first run.
 - No macOS or Linux build. The native app depends on WPF and Windows-only capture,
   hotkey, insertion and model-runtime APIs; a port would be a separate project.
 - Automatic insertion while a browser suggestion or list item has accessibility
