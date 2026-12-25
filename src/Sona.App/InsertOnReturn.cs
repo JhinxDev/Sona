@@ -33,8 +33,8 @@ public partial class MainWindow
     internal Task LookForReturnForTestsAsync() { LookForReturn(); return returnCheck; }
     private bool DraftsMayWait => preferences.InsertOnReturn && preferences.AutoInsert;
 
-    // Only a box that Sona can prove again later is worth waiting for.
-    private bool DraftCanWait => DraftsMayWait && startPage is { InBox: true, Known: true, Place: { } place } && place != FieldPlace.Unclear;
+    // Only a box and a page that Sona can prove again later are worth waiting for.
+    private bool DraftCanWait => DraftsMayWait && startPage is { InBox: true, Certain: true, MovedByItself: false, Place.IsProof: true };
 
     // The recording display says where the draft will go.
     private void ShowDestination()

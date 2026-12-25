@@ -20,8 +20,9 @@ Paste completed draft is on by default. Recording previews remain inside Sona.
 After final recognition and optional cleanup, the original destination receives
 one Ctrl+V gesture with the whole draft. The recording display shows a bounded
 processing state while it waits. Turning this option off retains the older Unicode
-insertion path. Neither path moves focus or retries automatically. If you left the
-text box, an optional setting lets the finished draft
+insertion path. Neither path moves focus or retries automatically, and both stay out of
+[another chat in the same text box](ENTER-DELIVERY.md#only-the-chat-where-you-started).
+If you left the text box, an optional setting lets the finished draft
 [wait until you are back](ENTER-DELIVERY.md#a-draft-that-waits-for-its-text-box).
 
 The clipboard is temporarily used for paste. Sona captures its existing data

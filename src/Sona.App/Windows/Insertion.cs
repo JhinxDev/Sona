@@ -158,19 +158,23 @@ public sealed partial class Insertion : IDisposable
         var input = new Input[text.Length * 2];
         for (var i = 0; i < text.Length; i++)
         {
-            input[2 * i] = new Input { Type = 1, Data = new Union { Keyboard = new Keyboard { Scan = text[i], Flags = 4 } } };
-            input[2 * i + 1] = new Input { Type = 1, Data = new Union { Keyboard = new Keyboard { Scan = text[i], Flags = 6 } } };
+            input[2 * i] = OwnKey(0, text[i], 4);
+            input[2 * i + 1] = OwnKey(0, text[i], 6);
         }
         return input;
     }
+    private static Input OwnKey(ushort key, ushort scan, uint flags) =>
+        new() { Type = 1, Data = new Union { Keyboard = new Keyboard { Key = key, Scan = scan, Flags = flags, Extra = Hotkeys.OwnKey } } };
     private static uint SendUnicodeBatch(string text)
     {
         if (!CanSendUnicodeBatch(text)) return 0;
         var input = BuildUnicodeInput(text);
         return SendInput((uint)input.Length, input, Marshal.SizeOf<Input>());
     }
-    internal static (ushort Key, ushort Scan, uint Flags)[] UnicodePacketsForTests(string text) =>
-        BuildUnicodeInput(text).Select(input => (input.Data.Keyboard.Key, input.Data.Keyboard.Scan, input.Data.Keyboard.Flags)).ToArray();
+    internal static (ushort Key, ushort Scan, uint Flags, nuint Extra)[] UnicodePacketsForTests(string text) => PacketsForTests(BuildUnicodeInput(text));
+    internal static (ushort Key, ushort Scan, uint Flags, nuint Extra)[] PasteKeysForTests() => PacketsForTests(NativeDraftTransport.PasteKeys);
+    private static (ushort, ushort, uint, nuint)[] PacketsForTests(Input[] keys) =>
+        keys.Select(input => input.Data.Keyboard).Select(key => (key.Key, key.Scan, key.Flags, key.Extra)).ToArray();
     private bool ModifiersDown() => readModifiers?.Invoke() ?? new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(k => (GetAsyncKeyState(k) & 0x8000) != 0);
     public void Dispose() { if (hook != 0) UnhookWinEvent(hook); if (foregroundHook != 0) UnhookWinEvent(foregroundHook); }
     private delegate void WinEventDelegate(nint hook, uint evt, nint hwnd, int objectId, int childId, uint thread, uint time);

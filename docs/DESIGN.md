@@ -14,6 +14,11 @@ wait, the notice says `The earlier one. Ctrl+V to paste.` or `Another recording 
 place.` No new colors, icons, sounds or fonts were introduced. Nothing takes the focus,
 and Sona never moves another window. [Behavior](ENTER-DELIVERY.md).
 
+The page check for every dictation adds two hints to the same notice: `Page changed.
+Ctrl+V to paste.` and `Page unclear. Ctrl+V to paste.`, or `Open to review.` without a
+recovery copy. Home explains each in one sentence. A draft that may already be in the
+text box uses the known notice `Check the draft` with `Look before pasting again.`
+
 ## November 13 reliability rework, 0.6.0
 
 The existing palette, typography, native layout and recording geometry remain.

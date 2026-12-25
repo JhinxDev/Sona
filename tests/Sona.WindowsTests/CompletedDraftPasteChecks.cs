@@ -225,6 +225,8 @@ internal static class CompletedDraftPasteChecks
         var packets = Insertion.UnicodePacketsForTests(packetText);
         Check(packets.Length == packetText.Length * 2 && packets.Select((packet, index) => packet.Key == 0 && packet.Scan == packetText[index / 2] && packet.Flags == (index % 2 == 0 ? 4u : 6u)).All(value => value),
             "Unicode fallback constructs one exact UTF-16 down/up batch with no virtual navigation or Enter keys");
+        Check(Insertion.PasteKeysForTests().Select(key => (key.Key, key.Flags)).SequenceEqual(new (ushort, uint)[] { (0x11, 0), (0x56, 0), (0x56, 2), (0x11, 2) }) && Insertion.PasteKeysForTests().Concat(packets).All(key => key.Extra == Hotkeys.OwnKey),
+            "Sona presses Ctrl+V once and marks every key of its own");
         current = target with { FocusEpoch = 99 };
         transport = new() { UnsupportedReadback = true }; insertion.PasteTransportForTests = transport;
         result = await insertion.PasteAsync(target, "focus epoch guard", true);
@@ -249,7 +251,7 @@ internal static class CompletedDraftPasteChecks
         // An app can open another chat in the same box without moving focus, a moment
         // after a click or key. Here time only passes while Sona itself pauses.
         bool clicked = false, page = true; long now = 1_000_000, keyAt = 0; var paused = 0; var looks = 0;
-        insertion.ClickedForTests = () => { var was = clicked; clicked = false; return was; };
+        insertion.ClickedForTests = () => { var was = clicked; clicked = false; return (was, false); };
         insertion.CommandPressedAt = () => keyAt; insertion.ClockForTests = () => now;
         async Task<bool> PasteOnPage(FakePaste next, bool submit = false, Func<bool>? samePage = null, long? copiedAt = null)
         {
@@ -269,12 +271,12 @@ internal static class CompletedDraftPasteChecks
         clicked = true;
         Check(!await PasteOnPage(new() { OnDelay = _ => { if (paused == 250) keyAt = now; } }, copiedAt: now) && transport.Sets == 0 && transport.Pastes == 0 && insertion.LastRefusedBeforeInput && !insertion.LastPageChanged, "A key after the draft was copied may have pasted it, so it does not go in again");
         now += 5_000;
-        insertion.ClickedForTests = () => true;
+        insertion.ClickedForTests = () => (true, false);
         Check(!await PasteOnPage(new()) && transport.Pastes == 0 && paused == 1_000 && insertion.LastRefusedBeforeInput, "A mouse button that stays down refuses the paste after a second");
         insertion.ClickedForTests = null;
         Check(!await PasteOnPage(new() { OnDelay = _ => keyAt = now }) && transport.Pastes == 0 && paused == 1_000 && insertion.LastRefusedBeforeInput, "Typing that goes on for a second refuses the paste too");
         now += 5_000;
-        insertion.ClickedForTests = () => { var was = clicked; clicked = false; return was; };
+        insertion.ClickedForTests = () => { var was = clicked; clicked = false; return (was, false); };
         current = target with { RuntimeId = [99] };
         Check(!await PasteOnPage(new(), samePage: () => false) && !insertion.LastPageChanged, "Without the focus in the box, it is the focus that changed and not the page");
         current = target;
@@ -291,7 +293,14 @@ internal static class CompletedDraftPasteChecks
         foreach (var direct in new[] { false, true })
             Check(!await PasteOnPage(direct ? new() { RejectCapture = true, UnicodeAccepted = uint.MaxValue } : new(), samePage: () => ++looks < 2) && looks == 2 && transport.Pastes == 0 && transport.UnicodeCalls == 0 && insertion.LastRefusedBeforeInput, "The page is read once more right before the text goes in");
         Check(insertion.LastClipboardRestored == null, "Without a clipboard change there are no such numbers");
-        Check(await PasteOnPage(new() { AfterPaste = () => keyAt = ++now }, submit: true) && transport.Pastes == 1 && transport.Enters == 1, "Sona's own Ctrl+V is no key of the owner");
+        Check(await PasteOnPage(new() { AfterPaste = () => keyAt = ++now }, submit: true) && transport.Pastes == 1 && transport.Enters == 1, "Keys that another program makes of Sona's Ctrl+V are not the owner's");
+        foreach (var (unreadable, direct) in new[] { (false, false), (true, false), (false, true) })
+        {
+            Action? after = null;
+            FakePaste Next(Action? press = null) { after = press; return new() { UnsupportedReadback = unreadable, RejectCapture = direct, UnicodeAccepted = uint.MaxValue, OnDelay = _ => { if (transport.Pastes + transport.UnicodeCalls > 0) after?.Invoke(); } }; }
+            Check(await PasteOnPage(Next(), submit: true) && transport.Pastes + transport.UnicodeCalls == 1 && transport.Enters == 1, "With no other key or click, Enter follows");
+            Check(await PasteOnPage(Next(() => keyAt = now), submit: true) && transport.Pastes + transport.UnicodeCalls == 1 && transport.Enters == 0, "A shortcut after the draft went in withholds Enter, because it can open another chat a moment later");
+        }
         foreach (var unreadable in new[] { false, true })
         {
             Check(await PasteOnPage(new() { UnsupportedReadback = unreadable, AfterPaste = () => page = false }, submit: true) && transport.Pastes == 1 && transport.Enters == 0 && !insertion.LastRefusedBeforeInput, "Another page after the paste withholds Enter");

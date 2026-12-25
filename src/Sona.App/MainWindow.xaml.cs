@@ -312,6 +312,9 @@ public partial class MainWindow : Window
     private void StartStop() { if (!processing && session?.State == SessionState.Recording) { if (recorder == null) RequestCancel(); else operation = StopAsync(); } }
     private void RecordingTick()
     {
+        // Windows tells about a click only when asked. Asking now keeps its time right, also while Sona works on the text.
+        if (startPage.Place != null) insertion.CountClicks();
+        WatchStartPage();
         if (recorder is not { } active || processing) return;
         if (active.Elapsed >= RecordingLimits.MaximumSeconds || active.LimitReached)
         { submitOnComplete = false; operation = StopAsync(retainOnly: true); return; }
@@ -321,8 +324,6 @@ public partial class MainWindow : Window
         var loadHint = LoadingHint(ModelPurpose.Speech, loadStage, TrackModelLoad(ModelPurpose.Speech, loadStage));
         overlay.Update("Listening", loadHint ?? hint, active.Elapsed, active.Level, showRecordingHint: loadStage != ModelLoadStage.None);
         if (destinationContext.DraftWaits != DraftCanWait) ShowDestination();
-        // Windows tells about a click only when asked. Asking now keeps its time right.
-        if (startPage.Place != null) insertion.CountClicks();
         // Report a completed cold load once with its measured duration, then keep
         // the destination guidance for the rest of the recording.
         if (loadStage == ModelLoadStage.None && TakeLoadReadyNote(ModelPurpose.Speech) is { } ready)
@@ -340,12 +341,10 @@ public partial class MainWindow : Window
         FeedbackCue? completedFeedback = null;
         string? stopFailureTitle = null, stopFailureDetail = null;
         recorder = null; livePolling?.Cancel();
-        // The click that ended the recording is old by the time the draft is ready.
-        if (startPage.Place != null) insertion.CountClicks();
         processing = true; pendingSubmission.Begin(!retainOnly && preferences.EnterToSend); RefreshQuickCleanup(); RefreshSettingsActions();
         var recoverySequence = ClipboardSequence(); var pasteAttempted = false; var historyAdded = false;
         FieldPlace? waitsAt = null; long? copiedAt = null; string? keptOut = null; bool? earlierCopied = null;
-        timer.Stop(); RecordButton.Content = "Record";
+        RecordButton.Content = "Record";
         try
         {
             Status.Text = "Making your draft"; StatusDetail.Text = "Transcribing locally. Esc still cancels."; overlay.Update("Transcribing", "Esc cancels");
@@ -445,7 +444,7 @@ public partial class MainWindow : Window
             }
             else { Status.Text = "Draft ready"; StatusDetail.Text = (recordingInterrupted ? "The microphone was interrupted. Audio captured so far was recovered for review; nothing was pasted or sent." : retainOnly ? "The five-minute recording limit was reached. Your draft is ready for review; nothing was pasted or sent." : liveDraft?.ManuallyEdited == true ? "Your edits are protected. Review the final original and cleaned suggestion below." : target == null ? recordingCapture?.Detail ?? "The destination could not be captured. Your draft stays in Sona." : destinationContext.DestinationChanged ? "Focus changed. Your draft stayed in Sona instead of going into another field." : "Review it here, or copy it when you are ready.") + clipboardDetail; }
             DescribeSessionMode();
-            if (mayWait && current.State == SessionState.Ready && (destinationContext.DestinationChanged || insertion.LastRefusedBeforeInput)) waitsAt = place;
+            if (mayWait && current.State == SessionState.Ready && (destinationContext.DestinationChanged || insertion.LastRefusedBeforeInput) && !MaybePasted(copiedAt) && !PageChangedByItself(target!, place!)) waitsAt = place;
             if (pasteAttempted && mayWait) recoverySequence = OwnersClipboard(recoverySequence);
             if (waitsAt == null && !retainOnly && !cancellation!.IsCancellationRequested && (preferences.AutoInsert || submitOnComplete) && liveDraft?.ManuallyEdited != true &&
                 (current.State == SessionState.Ready || pasteAttempted && (!(insertion.LastPasteConfirmed || insertion.LastUnicodeConfirmed) || submitOnComplete && !insertion.LastSubmissionAccepted)))
@@ -467,7 +466,7 @@ public partial class MainWindow : Window
         {
             if (historyAdded) SaveHistory();
             ObserveDelivery(current, retainOnly, pasteAttempted, stoppedByEnter, waits: waitsAt != null, keptOut: keptOut);
-            pendingSubmission.Complete(); active.Dispose(); await ReleaseOwnProtectionAsync(); processing = false; RefreshQuickCleanup(); escape.Arm(false); hotkeys?.Recording(false); overlay.Hide(); destinationContext.End(); RefreshSettingsActions();
+            timer.Stop(); pendingSubmission.Complete(); active.Dispose(); await ReleaseOwnProtectionAsync(); processing = false; RefreshQuickCleanup(); escape.Arm(false); hotkeys?.Recording(false); overlay.Hide(); destinationContext.End(); RefreshSettingsActions();
             if (!shutdownPending && stopFailureDetail != null)
                 NotifyTrayErrorIfHidden(stopFailureTitle ?? "Dictation failed", stopFailureDetail);
             // No text came out of this recording, so an earlier draft goes on waiting.

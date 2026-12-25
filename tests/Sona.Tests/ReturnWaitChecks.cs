@@ -91,10 +91,12 @@ internal static class ReturnWaitChecks
             At("https://mail.example.com/inbox", "Inbox (work)") != At("https://mail.example.com/inbox", "Inbox (home)"), "Long counters do not count either, but words in brackets do");
         check(At("https://mail.example.com/inbox", "Inbox", "Search") != At("https://mail.example.com/inbox", "Inbox", "Message"), "A shared address needs the name of the box too");
 
-        check(At("https://web.example.com/", "Messenger") == null && At("https://web.example.com", "Messenger") == null && At("https://web.example.com/#", "Messenger") == null &&
-            At("https://web.example.com/#/", "Messenger") == null && At("https://web.example.com/?source=app", "Messenger") == null,
-            "A bare start page proves nothing, because messengers keep it for every chat");
-        check(At("https://web.example.com/inbox", "  (4) ") == null && At("https://web.example.com/inbox", null) == null, "A shared address without a title proves nothing");
+        foreach (var bare in new[] { "https://web.example.com/", "https://web.example.com", "https://web.example.com/#", "https://web.example.com/#/", "https://web.example.com/?source=app" })
+            check(At(bare, "Alice") is { IsProof: false } start && start == At(bare, "Bob", "Reply") && start != At("https://web.example.com/c/4f1c0f6e-1111-4a5b", "Alice") && start != At("https://web.example.com/inbox", "Alice"),
+                "A bare start page proves no chat, because messengers keep it for every chat. But it shows when another page is open");
+        check(At("https://web.example.com/inbox", "  (4) ") is { IsProof: false } untitled && untitled == At("https://web.example.com/inbox", null) && untitled != At("https://web.example.com/sent", null),
+            "Neither does a shared address without a title");
+        check(At(chat)!.IsProof && At("https://mail.example.com/inbox", "Inbox")!.IsProof && !FieldPlace.Unclear.IsProof, "Every other page can prove the chat");
         check(At(null) == null && At("") == null && At("about:blank") == null && At("claude-ui://bundle/main_window/index.html") == null && At("C:\\Notes\\12345678.txt") == null &&
             FieldPlace.From([], "Message") == null, "Without a web address there is no proof");
 

@@ -1,40 +1,84 @@
 # Changelog & Architecture Notes
 
+## December 25 page check
+
+An app can use one text box for all chats. The Claude app does, and it often switches
+chats without a focus event, so `Insertion.Same` cannot tell them apart. Every dictation
+that may be inserted or sent therefore compares the page as well.
+[What the user sees](ENTER-DELIVERY.md#only-the-chat-where-you-started).
+
+- `Sona.Core/FieldPlace.cs` turns the page addresses around a box into an HMAC code
+  with a key that dies with the process. An address that ends in an ID is enough.
+  Otherwise the title and the name of the box are part of the code, because an ID
+  further ahead may name a workspace or an account. A bare start page, or a plain address
+  without a title, gets a code of the address alone and is no proof (`IsProof`): another
+  address still counts as another page, but chats that share it cannot be told apart. A
+  page without a web address gives no code, and then delivery works as before. No page
+  ever equals `FieldPlace.Unclear`.
+- `Windows/FieldPlaceReader.cs` reads those addresses, selections, clicks and the times
+  of the last key and the last command key from `Hotkeys`. A failed look is repeated once.
+- A command key is any key that can open another chat or paste. Letters, digits, signs,
+  Space, Backspace, Delete and the caret keys are none, unless Ctrl, Alt or Windows is
+  down. Modifiers alone, an Enter that Sona keeps, Sona's own registered shortcuts and the
+  keys that it presses itself do not count at all.
+- `StartPage.cs` (part of `MainWindow`) looks at the page at 0, 500 and 1,000 ms while
+  the owner speaks, off the UI thread. An app can still be opening the chat that was
+  clicked just before, and that one counts. So after such a click, or any other in the
+  meantime, it looks every 100 ms in the first half second. An app that needs longer than
+  that for one answer gets no extra looks, so that a short dictation is not held up.
+- After a click or command key during that time, only the page seen before it counts. The
+  page is `Unclear` if there was none, or if the start was not calm and the page then
+  still changes or the last look before the press is more than 200 ms old.
+- A dictation that ends before its page is known waits for that, for one second at most.
+  An app that has not answered by then may show any page, so its draft stays in Sona. If
+  the looks so far found no page, nothing is left to wait for.
+- A dictation that starts outside a text box compares only the outermost web page. On the
+  window frame no page shows until the owner clicks into a box, so then the first page
+  counts. If none shows in the first second, delivery works as in an app without a page.
+- Windows tells about a click only when asked. The recording timer asks and keeps running
+  until the draft is delivered, so a click during the transcription is old by then. A
+  button that is still down belongs to the same click.
+- `PasteAsync` and `InsertAsync` take the check as `samePage`. It runs before the
+  clipboard is staged, right before the paste and before a requested Enter. A click,
+  command key or change of focus in the last half second first gets time to open another
+  chat. A new one stops the attempt, and so does pressing on for a whole second. Plain
+  typing neither delays nor stops it. After the paste, a click or command key keeps Enter
+  back.
+- `Hotkeys.OwnKey` marks every key that Sona sends, so the listener does not take them for
+  the owner's. Some programs turn keys into other ones and drop the mark. So the time of
+  the last command key is read again right after the paste.
+- `copiedAt` tells when the draft also went to the clipboard because every draft does. A
+  command key after that may be a paste by hand, so nothing goes in (`MaybePasted`), and
+  such a draft does not wait either.
+- Reconfirming the same field after a detour compares the page too.
+
 ## December 25 waiting drafts
 
 The optional `InsertOnReturn` setting lets a finished draft wait for the text box
-where the dictation started. [What the user sees](ENTER-DELIVERY.md).
+where the dictation started.
+[What the user sees](ENTER-DELIVERY.md#a-draft-that-waits-for-its-text-box).
 
 - `Sona.Core/ReturnWait.cs` decides when a look is allowed: window open and in front,
   focus settled for 600 ms, no key or click for one second, at most three minutes and
   three refused attempts. It reads no clock and no window, so tests cover it fully.
-- `Sona.Core/FieldPlace.cs` turns the page addresses around a box into an HMAC code
-  with a key that dies with the process. An address that ends in an ID is enough.
-  Otherwise the title and the name of the box are part of the code, because an ID
-  further ahead may name a workspace or an account. A bare start page or a page without
-  a web address gives no code, and then no draft waits.
-- `Windows/FieldPlaceReader.cs` reads those addresses, selections, clicks and the time
-  of the last key from `Hotkeys`.
 - `InsertOnReturn.cs` (part of `MainWindow`) owns the waiting draft. A 50 ms timer
   reads cheap window states. The look at the box runs off the UI thread. It requires
   `SameFieldIdentity`, the same `FieldPlace`, no selection and an unchanged focus epoch.
-- `PasteAsync` and `InsertAsync` take an optional `samePage` check. It runs before the
-  clipboard is staged, right before the paste and before a requested Enter. With it, a
-  click or key in the last half second first gets time to open another chat. A new one
-  stops the attempt, and so does pressing on for a whole second. After the paste only
-  clicks count, because the key listener also sees Sona's own Ctrl+V.
-  `LastRefusedBeforeInput` marks refusals where nothing was sent, because only those
+  Without a certain page there is no proof, so such a draft does not wait.
+- An app can go to another page by itself. A new chat gets its own address, or a chat
+  clicked before the start opens late. Nobody comes back to the old page, so no draft may
+  wait for it. Only the time tells whether it was the app or the owner. So while a draft
+  may wait, `WatchStartPage` looks about once a second until the draft is ready. If the
+  page changed and nothing was clicked or pressed since the start page was last seen, it
+  was the app. A click or key that opened nothing within a second is no reason for a later
+  change. `PageChangedByItself` asks the same once more when the draft is ready.
+- `LastRefusedBeforeInput` marks refusals where nothing was sent, because only those
   may be tried again without risking a duplicate. `LastClipboardRestored` tells Sona's
   own clipboard changes from a copy by the owner.
 - Another recording sets the waiting draft aside. If that recording is cancelled, fails
-  or brings no text, the draft goes on waiting. Only a finished dictation replaces it.
-
-The page is read when a recording starts and again a second later. An app can still
-be opening the chat that was clicked just before. A shorter dictation waits for
-that reading before delivery, for one second at most. The same check guards direct
-insertion while the setting is on, because the Claude app reuses one box for all chats
-and often switches them without a focus event. With the setting off, no page is read
-and delivery works as before.
+  or brings no text, the draft goes on waiting. Only a finished dictation replaces it,
+  or words of a cancelled one that stay on Home. Then Sona says so. With history paused
+  and the recovery copy off, nothing else holds the earlier draft.
 
 `--insert-on-return-fixture <fresh directory>` runs the whole flow with a pretend
 microphone, speech engine, clipboard, window and page. `--return-reader-checks` runs

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **No draft in another chat**:
+  - Compare the page at the start and the end of every dictation. Some apps, such as
+    Claude, use one text box for every chat, so a draft could land in a chat that you
+    opened while speaking, and Enter could send it there. Now nothing is inserted or
+    sent. The draft stays in Sona with the usual recovery copy, and the notice says
+    **Page changed**.
+  - Check the page again right before the paste and before Enter. After a click or
+    shortcut, wait half a second first, because the app may still be opening a chat. A
+    click or shortcut between the paste and Enter keeps Enter back.
+  - Leave apps without a page address as they were. Comparing takes about 0.03 seconds.
+  - Add the delivery outcomes `PageChanged`, `PageUnclear` and `MaybePasted` to status.
 - **Drafts that wait for their text box** (optional, off by default):
   - Add **If I left the field, insert when I come back** under Settings → Audio &
     typing. Open something else while you dictate, such as your chat app's settings.
@@ -11,9 +22,8 @@
     another box or chat. Sona never presses Enter for a waiting draft, never moves a
     window and never replaces selected text. The X on the notice stops the wait and keeps
     the draft in Sona. Another dictation takes its place only once it has text.
-  - While the setting is on, a draft no longer lands in another chat that you opened in
-    the same text box while speaking. It waits for the first chat instead.
-  - Works on websites and in apps built on them, such as Claude.
+  - Works on websites and in apps built on them, such as Claude, if every chat has its
+    own page address.
   - Add `insertOnReturn` to the CLI and MCP settings, and `waitingForReturn` to status.
 - **Documentation**: move the `README.md` header to the shared centered layout
   with a live latest-release badge and a short project summary, and correct the

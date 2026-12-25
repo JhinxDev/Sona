@@ -16,9 +16,14 @@ public sealed partial record FieldPlace
 {
     private static readonly byte[] Key = RandomNumberGenerator.GetBytes(32);
     /// <summary>Nobody can tell on which page something started. No page is ever equal to this.</summary>
-    public static FieldPlace Unclear { get; } = new("");
+    public static FieldPlace Unclear { get; } = new("", isProof: false);
     private string Code { get; }
-    private FieldPlace(string code) => Code = code;
+    /// <summary>
+    /// Seeing this place again means the same chat. A bare start page only shows that no other
+    /// page is open: messengers often keep it for every chat, and every new chat can start there.
+    /// </summary>
+    public bool IsProof { get; }
+    private FieldPlace(string code, bool isProof) => (Code, IsProof) = (code, isProof);
 
     /// <param name="pages">Every document around the box, nearest first.</param>
     /// <returns>Null when no web address shows which page is open.</returns>
@@ -28,17 +33,15 @@ public sealed partial record FieldPlace
         if (WebAddress(shown.Address) is not { } uri) return null;
         // An empty "#" at the end is still the same page.
         var parts = pages.Select(page => (page.Address ?? "").TrimEnd('#')).ToList();
-        if (!NamesOnePage(uri))
+        var isProof = NamesOnePage(uri);
+        if (!isProof && StableTitle(shown.Title) is { Length: > 0 } title && (uri.AbsolutePath != "/" || uri.Fragment.Trim('#', '!', '/').Length > 0))
         {
             // A plain address such as /inbox can stay the same while the view changes, so
-            // the page title and the box's own name have to match too. A bare start page
-            // says nothing: messengers often keep it for every chat.
-            var title = StableTitle(shown.Title);
-            if (uri.AbsolutePath == "/" && uri.Fragment.Trim('#', '!', '/').Length == 0 || title.Length == 0) return null;
-            parts.Add(title); parts.Add(fieldName ?? "");
+            // the page title and the box's own name have to match too.
+            isProof = true; parts.Add(title); parts.Add(fieldName ?? "");
         }
         var text = string.Concat(parts.Select(part => part.Length + ":" + part));
-        return new(Convert.ToHexString(HMACSHA256.HashData(Key, Encoding.UTF8.GetBytes(text))));
+        return new(Convert.ToHexString(HMACSHA256.HashData(Key, Encoding.UTF8.GetBytes(text))), isProof);
     }
 
     /// <summary>Only the web page itself, for a start outside any text box.</summary>

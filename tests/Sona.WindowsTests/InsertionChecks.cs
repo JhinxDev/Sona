@@ -22,7 +22,7 @@ internal static class InsertionChecks
         Check(!(await insertion.InsertAsync(target, "test")).Inserted, "Different field in same window refuses input");
         Check(!(await insertion.InsertAsync(null, "test")).Inserted, "Hover without focused field never sends");
         Check(!(await insertion.InsertAsync(target, "test\nsubmit")).Inserted && sends == 1, "No line break submission or clipboard transport");
-        var clicked = false; insertion.ClickedForTests = () => { var was = clicked; clicked = false; return was; }; current = target;
+        var clicked = false; insertion.ClickedForTests = () => { var was = clicked; clicked = false; return (was, false); }; current = target;
         long now = Environment.TickCount64 + 60_000, keyAt = 0; insertion.CommandPressedAt = () => keyAt; insertion.ClockForTests = () => now;
         insertion.PasteTransportForTests = new EnterDeliveryFixture.FakeDelivery { OnDelay = milliseconds => now += milliseconds };
         async Task<long> PauseAsync() { var start = now; await insertion.InsertAsync(target, "test", samePage: () => true); return now - start; }

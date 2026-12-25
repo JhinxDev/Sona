@@ -91,10 +91,14 @@ transcripts stay on this PC.
 - **Optional Enter-to-send.** During hands-free recording, Enter waits for the
   complete draft, inserts once, verifies the inserted text in the same composer,
   and only then submits. Focus, field identity and readback guard every step.
+- **Only the chat where you started.** Some apps, such as Claude, use one text box for
+  every chat. Sona compares the page at the start and the end of each dictation. If
+  another chat is open by then, nothing is inserted or sent, and the draft stays in Sona.
+  [How it works](docs/ENTER-DELIVERY.md#only-the-chat-where-you-started).
 - **Optional waiting draft.** Open something else while you speak, such as your chat
   app's settings. The finished draft waits up to three minutes and goes into the text
-  box where you started once you are back in it. Sona proves the box and the page
-  first, never moves a window and never presses Enter for you.
+  box where you started once you are back in it. Sona never moves a window for that and
+  never presses Enter for you.
   [How it works](docs/ENTER-DELIVERY.md#a-draft-that-waits-for-its-text-box).
 - **A reviewable draft by default.** Home keeps the original transcript and an
   editable result, with one-click Copy, Use original, Clear draft, local save,
@@ -232,9 +236,12 @@ protection and update checks all start disabled on a new profile. Optional local
 history is capped at 200 text entries and stores no audio. Recordings are deleted
 after transcription.
 
-If you let drafts wait for their text box, Sona compares the address and title of the
-page around that box. It keeps them only as a one-way code in memory, and only while
-that setting is on.
+To keep drafts out of other chats, Sona reads the address and title of the page around
+your text box and the name of that box. It does this at the start and the end of every
+dictation that it may insert or send. If you let drafts wait for their text box, it also
+looks about once a second in between. It keeps them only as a one-way code in memory.
+Nothing of this is saved, logged or sent.
+[Details](docs/ENTER-DELIVERY.md#what-sona-looks-at).
 
 ## Measured performance
 
@@ -254,8 +261,11 @@ not predict your voice or end-to-end delay. [Model details](docs/PARAKEET.md).
   it is not code-signed yet, so Windows SmartScreen may prompt on first run.
 - No macOS or Linux build. The native app depends on WPF and Windows-only capture,
   hotkey, insertion and model-runtime APIs; a port would be a separate project.
-- A draft can wait for its text box only on websites and in apps built on them, where
-  a page address shows which chat is open. Elsewhere it stays in Sona.
+- Sona can tell two chats in the same text box apart only by their page address. That
+  works on websites and in apps built on them, if every chat has its own address. Only
+  there can a draft wait for its text box. If an app changes the address by itself while
+  you speak, the draft stays in Sona.
+  [All limits](docs/ENTER-DELIVERY.md#only-the-chat-where-you-started).
 - Automatic insertion while a browser suggestion or list item has accessibility
   focus is unsupported, and Windows UIPI prevents standard-privilege apps from
   sending input into an Administrator-elevated window unless Sona matches its

@@ -10,7 +10,7 @@ public sealed partial class Insertion
     internal Func<DraftTarget?, bool, FieldPlace?>? PlaceForTests { get; set; }
     internal Func<int, Task>? PauseForTests { get; set; }
     internal Func<bool>? WindowOpenForTests { get; set; }
-    internal Func<bool>? ClickedForTests { get; set; }
+    internal Func<(bool New, bool Down)>? ClickedForTests { get; set; }
     internal Func<bool>? SelectionForTests { get; set; }
     /// <summary>When a key was last pressed. The shortcut listener knows.</summary>
     internal Func<long>? KeyPressedAt { get; set; }
@@ -129,17 +129,25 @@ public sealed partial class Insertion
     internal const int PageSettleMilliseconds = 500;
     private int clicks;
     private long clickedAt;
+    private bool buttonDown;
     internal Task PauseAsync(int milliseconds) => PauseForTests?.Invoke(milliseconds) ?? Task.Delay(milliseconds);
 
-    /// <summary>Another number than before means a click since then, or a mouse button that is still down.</summary>
+    /// <summary>Another number than before means a click since then. A button that is still down belongs to the same click.</summary>
     internal int CountClicks()
     {
-        if (ClickedForTests?.Invoke() ?? readModifiers == null && AnyButton(GetAsyncKeyState)) { clicks++; clickedAt = Now; }
+        var (pressed, down) = ClickedForTests?.Invoke() ?? (readModifiers == null ? Buttons(GetAsyncKeyState) : default);
+        if (pressed || down && !buttonDown) clicks++;
+        if (pressed || down) clickedAt = Now;
+        buttonDown = down;
         return clicks;
     }
 
     // Windows remembers a click until someone asks, so ask for every button.
-    internal static bool AnyButton(Func<int, short> state) => new[] { 0x01, 0x02, 0x04, 0x05, 0x06 }.Count(button => state(button) != 0) > 0;
+    internal static (bool New, bool Down) Buttons(Func<int, short> state)
+    {
+        var buttons = new[] { 0x01, 0x02, 0x04, 0x05, 0x06 }.Select(state).ToArray();
+        return (buttons.Any(value => (value & 1) != 0), buttons.Any(value => value < 0));
+    }
 
     internal long LastKeyAt => KeyPressedAt?.Invoke() ?? 0;
     internal long LastCommandAt => CommandPressedAt?.Invoke() ?? 0;
@@ -147,7 +155,8 @@ public sealed partial class Insertion
     /// <summary>Everything that can open another chat. Other numbers than before mean that something was pressed since.</summary>
     internal (int Clicks, long CommandAt) Presses() => (CountClicks(), LastCommandAt);
     /// <summary>The last click, command key or change of focus had time to open another chat.</summary>
-    internal bool PageSettled => Now - Math.Max(clickedAt, Math.Max(LastCommandAt, FocusChangedAt)) >= PageSettleMilliseconds;
+    internal bool PageSettled => PageSettledFor(PageSettleMilliseconds);
+    internal bool PageSettledFor(int milliseconds) => Now - Math.Max(clickedAt, Math.Max(LastCommandAt, FocusChangedAt)) >= milliseconds;
 
     /// <summary>When the owner last clicked or pressed a key. Now, while a mouse button or modifier key is down.</summary>
     internal long LastPressAt()

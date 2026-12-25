@@ -1,5 +1,11 @@
-## Waiting drafts
+## Page check and waiting drafts
 
+- Sona keeps every draft out of [another chat in the same text
+  box](ENTER-DELIVERY.md#only-the-chat-where-you-started). `lastDelivery` and
+  `lastRetainedDelivery` then report `PageChanged` (another page at the end),
+  `PageUnclear` (Sona could not tell on which page the dictation started) or
+  `MaybePasted` (a key was pressed after the draft had been copied, so it may already
+  be in the box). There is no setting for this.
 - `settings.patch` and MCP `sona_settings_patch` accept `insertOnReturn` (boolean,
   default false). It has an effect only while `autoInsert` is on.
 - `status` adds `waitingForReturn`. While a draft waits, `state` is `busy`, so an

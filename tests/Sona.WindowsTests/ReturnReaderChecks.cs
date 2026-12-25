@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -74,10 +75,17 @@ internal static class ReturnReaderChecks
     private static void Clicks(Action<bool, string> check)
     {
         var asked = new List<int>();
-        bool Any(int pressed, short state) => Insertion.AnyButton(button => { asked.Add(button); return button == pressed ? state : (short)0; });
-        check(!Any(0, 0) && new[] { 1, 2, 4, 5, 6 }.All(button => Any(button, short.MinValue) && Any(button, 1)), "Every mouse button counts, held down or clicked since the last look");
-        asked.Clear(); Any(1, 1);
-        check(asked.Distinct().Count() == 5, "All buttons are asked each time, so no old click is left over");
+        (bool New, bool Down) Ask(int pressed, int state) => Insertion.Buttons(button => { asked.Add(button); return button == pressed ? unchecked((short)state) : (short)0; });
+        check(Ask(0, 0) == (false, false) && new[] { 1, 2, 4, 5, 6 }.All(button => Ask(button, 0x0001) == (true, false) && Ask(button, 0x8000) == (false, true) && Ask(button, 0x8001) == (true, true)),
+            "Every mouse button counts, clicked since the last look or still down");
+        asked.Clear(); Ask(1, 1);
+        check(asked.Count == 5 && asked.Distinct().Count() == 5, "Each time every button is asked once, so no old click is left over and no new one is lost");
+
+        (bool New, bool Down) answer = default;
+        using var insertion = new Insertion(() => null, () => false, _ => 0) { ClickedForTests = () => answer };
+        int Count(bool pressed, bool down) { answer = (pressed, down); return insertion.CountClicks(); }
+        check(Count(false, false) == 0 && Count(true, false) == 1 && Count(false, false) == 1 && Count(true, true) == 2 && Count(false, true) == 2, "One click counts once, also while the button is still down");
+        check(Count(false, false) == 2 && Count(false, true) == 3 && Count(false, true) == 3, "A held button counts even if another program asked Windows about the click first");
     }
 
     private static void Keys(Action<bool, string> check)
@@ -96,7 +104,7 @@ internal static class ReturnReaderChecks
                 void Give(string name, object value) => Part(name).SetValue(hotkeys, value);
                 // It also starts with the keys that someone at this computer holds down right now. Forget those.
                 ((HoldGesture)Part("gesture").GetValue(hotkeys)!).Baseline([]);
-                long After(int key, bool pressed = true, bool withModifier = false) { Thread.Sleep(40); hotkeys.TakeKey(key, pressed, injected: false, withModifier); return hotkeys.LastPressAt; }
+                long After(int key, bool pressed = true, params int[] held) { Thread.Sleep(40); hotkeys.TakeKey(key, pressed, injected: false, held.Contains); return hotkeys.LastPressAt; }
                 var before = After(0x41, pressed: false); var typed = After(0x41);
                 check(Environment.TickCount64 - typed < 2_000 && typed > before, "A pressed key leaves its time");
                 check(After(0x41, pressed: false) == typed, "Letting it go does not");
@@ -105,9 +113,35 @@ internal static class ReturnReaderChecks
                 check(After(0x0D) == typed && sent == 1 && After(0x0D, pressed: false) == typed, "An Enter that Sona keeps for itself does not count");
                 check(After(0x42) > typed, "The next key counts again");
                 Give("awaitingResult", () => false); Give("readSubmitFocusEpoch", () => (long?)null);
-                bool Command(int key, bool withModifier = false) { var at = After(key, withModifier: withModifier); After(key, pressed: false); return hotkeys.LastCommandAt == at; }
-                check(new[] { 0x08, 0x20, 0x30, 0x39, 0x41, 0x5A, 0x60, 0x6E, 0xBA, 0xDE, 0xE2, 0xE7 }.All(key => !Command(key)), "Plain typing is no command");
-                check(new[] { 0x0D, 0x09, 0x1B, 0x26, 0x2D, 0x2E, 0x70, 0xA6 }.All(key => Command(key)) && Command(0x56, withModifier: true) && Command(0x31, withModifier: true), "Enter, Tab, arrows, Insert, function keys and every shortcut are commands");
+                // Null when the key does not count at all.
+                bool? Command(int key, params int[] held)
+                {
+                    var before = hotkeys.LastPressAt; var at = After(key, held: held); After(key, pressed: false);
+                    return at == before ? null : hotkeys.LastCommandAt == at;
+                }
+                foreach (var injected in new[] { 0u, 0x10u })
+                {
+                    bool Counts(nuint mark)
+                    {
+                        var data = Marshal.AllocHGlobal(Marshal.SizeOf<KeyFromWindows>()); var before = hotkeys.LastPressAt; Thread.Sleep(40);
+                        try { Marshal.StructureToPtr(new KeyFromWindows { Key = 0x41, Flags = injected, Extra = mark }, data, false); hotkeys.TakeKey(data, true); hotkeys.TakeKey(data, false); }
+                        finally { Marshal.FreeHGlobal(data); }
+                        return hotkeys.LastPressAt > before;
+                    }
+                    check(Counts(0) && Counts(Hotkeys.OwnKey + 1) && !Counts(Hotkeys.OwnKey), "Only the keys that Sona presses itself do not count");
+                }
+                const int shift = 0x10, control = 0x11, alt = 0x12, windows = 0x5B;
+                check(new[] { 0x08, 0x20, 0x30, 0x39, 0x41, 0x5A, 0x60, 0x6E, 0xBA, 0xDE, 0xE2, 0xE7 }.All(key => Command(key) == false && Command(key, shift) == false), "Plain typing is no command");
+                check(new[] { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2E }.All(key => Command(key) == false && Command(key, shift) == false), "Neither is moving the caret, selecting or deleting text");
+                check(new[] { 0x0D, 0x09, 0x1B, 0x2D, 0x70, 0xA6 }.All(key => Command(key) == true) && new[] { control, alt, windows, 0x5C }.All(held => Command(0x56, held) == true && Command(0x26, held) == true && Command(0x22, held) == true),
+                    "Enter, Tab, Esc, Insert, function keys and every shortcut are commands");
+                foreach (var (key, registered) in new[] { (0x20, "legacyToggleRegistered"), (0x56, "legacyInsertRegistered") })
+                {
+                    check(Command(key, shift, control, alt) == true, "Another program can own this shortcut. Then it counts");
+                    Give(registered, true);
+                    check(Command(key, shift, control, alt) == null, "A shortcut that Windows hands to Sona does not count");
+                    check(Command(key, control, alt) == true && Command(key, shift, control) == true && Command(key, shift, control, alt, windows) == true && Command(key) == false, "Any other combination does");
+                }
             }
             catch (Exception error) { failure = error; }
         }) { IsBackground = true };
@@ -115,6 +149,9 @@ internal static class ReturnReaderChecks
         if (!thread.Join(TimeSpan.FromSeconds(20))) throw new TimeoutException("The key checks exceeded their bound.");
         if (failure != null) throw new Exception("Key time checks failed", failure);
     }
+
+    /// <summary>How Windows tells a listener about a key (KBDLLHOOKSTRUCT).</summary>
+    [StructLayout(LayoutKind.Sequential)] private struct KeyFromWindows { public uint Key, Scan, Flags, Time; public nuint Extra; }
 
     /// <summary>An app window like Claude's: a page inside the app's own page, and a text box in it.</summary>
     private sealed class HiddenApp : IDisposable

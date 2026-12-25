@@ -1,3 +1,50 @@
+# Only the chat where you started
+
+An app can use one and the same text box for every chat. The Claude app does, so the
+box alone does not show where a draft belongs. Sona therefore notes which page is open
+when you start a dictation and compares it at the end. If another chat is open by
+then, Sona inserts nothing and does not press Enter. This applies to every dictation
+and needs no setting.
+
+The draft stays in Sona, and a small notice says **Page changed**. With **Copy a
+recovery draft when insertion cannot start** on, the draft is on the clipboard too. Go
+back to your chat and press Ctrl+V, or open the draft in Sona.
+
+| What happens | What Sona does |
+| --- | --- |
+| You open another chat while you speak, or while Sona still works on the text | Keeps the draft |
+| You click, use a shortcut or open another chat between the paste and Sona's Enter | Does not press Enter |
+| You look at another chat and are back at the end | Inserts as usual |
+| You click a chat and start speaking at once | Counts the chat you clicked, even if it is still opening |
+| You click yet another chat in that first second | Keeps the draft |
+| The app does not say in time which page was open at the start | Keeps the draft and says **Page unclear** |
+| The app has no page address, like most desktop apps | Works as before |
+
+An app needs a moment to open the chat you clicked. So an insertion waits until half a
+second after your last click, shortcut or change of focus. Typing, deleting and arrow
+keys do not delay it. The comparison itself takes about 0.03 seconds in the Claude app,
+or 0.05 with Enter. A dictation of less than half a second can take up to half a second
+longer.
+
+Sona compares the page address. If that does not end in the ID of a chat, the page
+title and the name of the text box have to match as well. This has limits:
+
+- **An app can change its address by itself**, for example when a new chat gets its own
+  one a few seconds after the first message, or when a mail draft is saved. Sona follows
+  such a change in the first second only. Later it counts as another page, and the draft
+  stays in Sona. It does not wait for the old page either, because that one is gone.
+- **A page title or the name of the box can change by itself** too. Where the address has
+  no ID, that also counts as another page.
+- **An address can end in the ID of a workspace or account** instead of a chat. All
+  chats there look the same to Sona, and so do chats with the same address, title and
+  text box name.
+- **A bare start page**, an address with nothing after the name of the site, does not say
+  which chat is open. Some messengers use it for every chat, and Sona cannot tell those
+  apart. It only notices when a page with another address opens.
+- **If you start outside any text box**, Sona may see no page until you click into one. If
+  that takes longer than a second, it goes by the box alone, as before.
+- **Inserting a ready draft yourself** is not compared, because you choose the box.
+
 # A draft that waits for its text box
 
 Sometimes you need to open something else while you are still speaking, for
@@ -22,16 +69,21 @@ focus is then usually on the account button, not in the box.
 | You press the X on the notice | Stops waiting |
 | Three minutes pass, or the window is closed | Stops waiting and says so |
 | You edit, copy, clear, open or insert the draft yourself | Stops waiting |
-| You start another dictation | Keeps waiting until that one has text. Then the new draft takes its place |
+| You start another dictation | Keeps waiting until that one has text. Then the new draft takes its place, and Sona says so |
 | You lock the PC, or it goes to sleep | Stops waiting |
 
 The draft stays in Sona whenever the wait ends without an insertion. With **Copy a
 recovery draft when insertion cannot start** on, Sona also makes the usual recovery
-copy, unless you stopped the wait or took the draft over yourself. While a draft
-waits, it is not on the clipboard. Only **Always replace the clipboard with completed
-dictation** puts it there. You may then have pasted it by hand before Sona does. If the
-box already contains the draft, or you pressed a key there after coming back, Sona does
-not insert it. It says **Check the draft** instead.
+copy, unless you stopped the wait or took the draft over yourself. There is one
+exception: if history is paused and the recovery copy is off, a draft that another
+recording replaced is gone.
+
+While a draft waits, it is not on the clipboard. Only **Always replace the clipboard with
+completed dictation** puts it there. You may then have pasted it by hand before Sona does.
+So Sona does not insert the draft if the box already contains it, or if you used a
+shortcut right after the copy or in the box after coming back. A notice such as **Check
+the draft** tells you. If you paste and send with the mouse alone, Sona cannot notice it
+and may insert the draft once more, unsent.
 
 Sona never presses Enter for a draft that waited, even if you ended the recording
 with Enter. Review the message and send it yourself.
@@ -39,28 +91,19 @@ with Enter. Review the message and send it yourself.
 ## How Sona knows that it is the right box
 
 The window, the program, the text box and the page all have to match the start of
-the recording. The page matters because an app can use one and the same text box
-for every chat. The Claude app does. Sona therefore compares the page address. If
-the address does not end in the ID of a chat, the page title and the name of the text
-box have to match as well. Sona checks everything again right before it pastes. A
-click or a key press at that moment stops the attempt. Sona tries again later, with
-three attempts at most.
+the recording. The page is compared [as for every
+dictation](#only-the-chat-where-you-started). Sona checks everything again right before
+it pastes. A click or a key press at that moment stops the attempt. Sona tries again
+later, with three attempts at most.
 
-While the setting is on, the page has to match for ordinary insertion too. If you
-switch to another chat while you speak, the draft waits for the first one instead
-of landing in the second. An app needs a moment to open the chat you clicked, so an
-insertion waits until half a second after your last click or key press. If you press
-nothing, there is no extra pause. If you keep typing, the draft waits for a break.
+Without a page address, or on a bare start page, there is no proof, so the draft does not
+wait. It stays in Sona, as with the setting off. The same goes for a page that the app
+itself replaced with another one, because nobody comes back to that page. To notice this,
+Sona looks at the page about once a second until the draft is ready.
 
-This works on websites and in apps built on them, such as Claude. Other apps have no
-page address, and some messengers show the same bare address for every chat. There
-nothing changes: the draft stays in Sona, as with the setting off. A page that changes
-its own address while you speak counts as another page. An app can also build a new
-text box after you close a panel. Sona cannot prove that it is the same one, so the
-draft stays in Sona after the three minutes. Discord has not been tested for that.
-
-One limit remains. If an app shows the same address, page title and text box name for
-two chats, Sona cannot tell them apart.
+An app can also build a new text box after you close a panel. Sona cannot prove that it
+is the same one, so the draft stays in Sona after the three minutes. Discord has not been
+tested for that.
 
 ## Why Sona does not bring the window back
 
@@ -68,14 +111,19 @@ Windows usually lets only the app you are using change the window in front, so i
 would not work reliably. It could also catch your next key presses while you type
 somewhere else. Waiting until you are back avoids both.
 
-## What Sona looks at
+# What Sona looks at
 
-Only while the setting is on, Sona reads the address and title of the page around
-the text box and the name of the box. It keeps a one-way code of them, in memory
-only. It also notices that a mouse button was pressed and checks whether text is
-selected in the box. For the short pause it uses the time of the last key press,
-which the shortcut listener keeps in memory, never which key it was. None of this
-is saved, logged or shown to agents.
+For every dictation that it may insert or send, Sona reads the address and title of the
+page around the text box and the name of the box: a few times in the first second and
+again right before it inserts or sends. If drafts may wait for their text box, it also
+looks about once a second until the draft is ready, and then when you are back in the
+box. It keeps a one-way code of them, in memory only, and the key to that code is gone
+when Sona closes. With automatic insertion and Enter-to-send both off, no page is read.
+
+Sona also notices that a mouse button was pressed, and it uses the time of the last key
+press. The shortcut listener keeps that time in memory and whether the key only typed,
+deleted or moved in the text, never which key it was. While a draft waits, Sona checks
+whether text is selected in the box. None of this is saved, logged or shown to agents.
 
 As with every paste, Sona reads the text of the box to check that the whole draft
 arrived. That text stays in memory too.

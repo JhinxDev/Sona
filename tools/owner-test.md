@@ -1,5 +1,21 @@
 # Owner-started Sona test
 
+## Short check of the right chat
+
+Leave **If I left the field, insert when I come back** off. Use two Claude chats where a
+test sentence does no harm.
+
+1. **Same chat.** Dictate and stay in the chat. The draft should appear as fast as before.
+   With Enter-to-send on, stop a second dictation with Enter. It should be sent as before.
+2. **Another chat.** Click into the first chat, double-tap Ctrl+Windows and start
+   speaking. Open the second chat while you speak, then tap Ctrl+Windows to stop. The
+   second chat must stay empty. Expect the notice **Page changed. Ctrl+V to paste.** Go
+   back to the first chat and press Ctrl+V.
+3. **Another chat with Enter.** With Enter-to-send on, repeat step 2, but press Enter to
+   stop. Nothing may be sent in either chat.
+4. **A chat you just opened.** Click a chat and start speaking at once. The draft should
+   appear in that chat.
+
 ## Short waiting draft check
 
 Turn on **Settings → Audio & typing → If I left the field, insert when I come back**
