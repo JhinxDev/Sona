@@ -57,20 +57,21 @@ public partial class MainWindow
     private async Task ReadStartPageAsync(StartPage start, DictationSession current, Func<FieldPlace?> look)
     {
         start.Presses = insertion.Presses(); start.Certain = insertion.PageSettled;
-        var began = insertion.Now; long at = 0, seenAt = 0;
+        var began = insertion.Now; long at = 0, seenAt = 0; (int, long)? shownAfter = null;
         while (true)
         {
             if (await Task.Run(look) is { } place)
             {
-                if (insertion.Presses() == start.Presses) { start.Place = place; start.Certain |= at >= 500; }
+                var presses = insertion.Presses();
+                if (presses == start.Presses) { start.Place = place; start.Certain |= at >= 500; }
                 else
                 {
                     // Something was pressed since the start. On the window frame no page shows until the owner clicks
                     // into a box, so then the first one counts. Anywhere else only the page from before counts, and a
                     // new one can belong to that press or to a click right before the start. While a slow app gives
-                    // its answer, a chat can even open and close again.
-                    if (start.Place == null && !start.InBox) start.Place = place;
-                    else if (start.Place == null || !start.Certain && (place != start.Place || at - seenAt > 200)) { start.Place = FieldPlace.Unclear; return; }
+                    // its answer, a chat can even open and close again. That takes another press after the first page.
+                    if (start.Place == null && !start.InBox) { start.Place = place; shownAfter = presses; }
+                    else if (start.Place == null || !start.Certain && (place != start.Place || at - seenAt > 200 && presses != shownAfter)) { start.Place = FieldPlace.Unclear; return; }
                     if (at >= 500) return;
                 }
                 seenAt = at;

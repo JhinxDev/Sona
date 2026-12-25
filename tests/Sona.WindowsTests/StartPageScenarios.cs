@@ -372,12 +372,13 @@ internal static partial class InsertOnReturnFixture
                     world.Check(paste.Pastes == 1 && paste.Enters == (enter ? 1 : 0), name + (page == null ? ", in an app without a page" : ", on a page without its own ID") + ": as before");
                 }
                 // The click that shows Sona the page is the one into the box, so the owner chose that box after the start.
-                foreach (var when in new[] { "during the first look", "in the first half second", "in the first second" })
+                foreach (var when in new[] { "during the first look", "during the first look of a slow app", "in the first half second", "in the first second" })
                 {
+                    var slow = when.EndsWith("slow app");
                     void ClickIntoTheBox() { world.Click(ChatA); world.FocusBox(); }
                     Task<EnterDeliveryFixture.FakeDelivery> DictateFromTheFrameAsync(Action whileSpeaking) => world.DictateAsync(whileSpeaking,
-                        onPageRead: count => { if (count == 1 && when == "during the first look") world.OnScreen(ClickIntoTheBox); },
-                        inTheFirstHalfSecond: when == "in the first half second" ? ClickIntoTheBox : null, laterInTheFirstSecond: when == "in the first second" ? ClickIntoTheBox : null, enter: enter, outside: true, settled: true);
+                        onPageRead: count => { if (count == 1 && when.StartsWith("during the first look")) world.OnScreen(ClickIntoTheBox); if (slow) world.Pass(150); },
+                        inTheFirstHalfSecond: when == "in the first half second" ? ClickIntoTheBox : null, laterInTheFirstSecond: when == "in the first second" ? ClickIntoTheBox : null, enter: enter, outside: true, settled: !slow);
                     var from = name + ", on the window frame, with a click into the box " + when;
                     world.OnTheFrame = true;
                     paste = await DictateFromTheFrameAsync(() => { });
