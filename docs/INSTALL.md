@@ -6,10 +6,10 @@ the CLI ships beside it. The installer is part of the early, unsigned preview.
 
 ## Download
 
-[Download Sona-Setup-0.8.3.exe](https://github.com/JhinxDev/Sona/releases/download/v0.8.3/Sona-Setup-0.8.3.exe)
-from the [v0.8.3 release](https://github.com/JhinxDev/Sona/releases/tag/v0.8.3).
+[Download Sona-Setup-0.9.0.exe](https://github.com/JhinxDev/Sona/releases/download/v0.9.0/Sona-Setup-0.9.0.exe)
+from the [v0.9.0 release](https://github.com/JhinxDev/Sona/releases/tag/v0.9.0).
 This Windows x64 installer is an unsigned preview build.
-[Published SHA-256 checksums](https://github.com/JhinxDev/Sona/releases/download/v0.8.3/SHA256SUMS.txt).
+[Published SHA-256 checksums](https://github.com/JhinxDev/Sona/releases/download/v0.9.0/SHA256SUMS.txt).
 
 ## Requirements
 

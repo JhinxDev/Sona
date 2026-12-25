@@ -1,5 +1,9 @@
 # Owner-started Sona test
 
+These checks are optional and do not hold up a release. They show what automated tests
+cannot: your voice, your keys and your apps. Nobody had tried 0.9.0 by voice before its
+release, so your normal dictations are its first real check.
+
 ## Short check of the right chat
 
 Leave **If I left the field, insert when I come back** off. Use two Claude chats where a

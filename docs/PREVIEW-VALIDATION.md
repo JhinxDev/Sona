@@ -1,7 +1,8 @@
-## December 25 page check and waiting drafts
+## December 25 page check and waiting drafts, 0.9.0
 
-These changes are not released yet. Nobody has tried them by voice, so the owner checks
-in [the owner test](../tools/owner-test.md#short-check-of-the-right-chat) are still open.
+Nobody had tried these changes by voice before the release. The first real check is the
+owner's normal use of 0.9.0. The steps in
+[the owner test](../tools/owner-test.md#short-check-of-the-right-chat) are optional.
 
 What the Claude desktop app does was observed for about an hour of the owner's normal
 use. A read-only probe noted control identities, focus and page addresses, never text:
