@@ -1,33 +1,45 @@
-## December 25 waiting drafts
+## December 25 page check and waiting drafts
 
-This change is not released yet. Nobody has tried it by voice, so the owner check in
-[the owner test](../tools/owner-test.md#short-waiting-draft-check) is still open.
+These changes are not released yet. Nobody has tried them by voice, so the owner checks
+in [the owner test](../tools/owner-test.md#short-check-of-the-right-chat) are still open.
 
 What the Claude desktop app does was observed for about an hour of the owner's normal
 use. A read-only probe noted control identities, focus and page addresses, never text:
 
+- All chats share one text box. Only the page address differs. The app often opens
+  another chat without any focus event, about 0.2 to 0.3 seconds after the click.
+- A new chat gets its own address by itself, a few seconds after the first message.
 - Another window in front and back again: the chat box keeps its identity and page.
 - Settings open in the same window and add `#settings/` to the page address. After
   closing them, the focus is on the account button. The chat box is the same one.
-- All chats share one text box. Only the page address differs. The app often opens
-  another chat without any focus event, about 0.2 to 0.3 seconds after the click.
+- Reading the page once took 11 to 14 ms in the middle and about 17 ms at most in nine
+  of ten cases. A dictation reads it twice at the end, and three times with Enter. Only
+  with the waiting option on does it also read it about once a second.
+- A browser window that nobody can see keeps its old page address. In a real Chrome 150 it
+  was current again within 30 ms after the window came back, in 24 of 24 tries. Sona waits
+  500 ms after such a change of focus.
 
-Discord and Edge were only checked for a readable page address. Whether Discord keeps
-its text box after its settings close is not known.
+Released versions up to 0.8.3 compare the text box but not the page. That a draft could
+land in another chat follows from these observations and the code. It was not reproduced
+with a live dictation. Discord and Edge were only checked for a readable page address.
+Whether Discord keeps its text box after its settings close is not known.
 
 | Check | Result |
 | --- | --- |
-| `--insert-on-return-fixture`: the whole flow with pretend microphone, clipboard and windows | 161 checks passed, also with eight runs sharing one processor core |
-| `--return-reader-checks`: the real readers with a window that is never shown, pretend mouse buttons and keys handed over directly | 19 checks passed |
-| Core timing, page and settings rules | Part of the 508 passing Core checks |
-| Reading the page, the selection and a draft pasted by hand in a real Chrome 150 on a hidden desktop, outside the repository | 27 checks passed |
-| 82 rules broken one at a time in a copy | Every one was noticed by a test in this repository |
+| `--insert-on-return-fixture`: the whole flow with pretend microphone, clipboard and windows, with the waiting option on and off | 807 checks passed, also with three runs sharing one processor core |
+| `--return-reader-checks`: the real readers with a window that is never shown, pretend mouse buttons and keys handed over directly | 38 checks passed |
+| Core timing, page and settings rules | Part of the 516 passing Core checks |
+| Random clicks, keys, chat changes, focus moves, copies, slow and missing answers, bare start pages and pages that change by themselves, outside the repository | 44,697 dictations. Apart from the documented limits, none in a wrong chat, twice, lost or sent by mistake |
+| The same pretend dictations in 0.8.3 and in this version, outside the repository | Of 1,400 that started in a text box of an app with an address for each chat, 0.8.3 inserted 159 and sent 237 in a wrong chat. This version did neither. In 850 others, where the documented limits can apply, wrong chats went from 108 to 53 |
+| Reading the page, the selection and a draft pasted by hand in a real Chrome 150 on a hidden desktop, outside the repository | 28 checks passed |
+| 176 rules broken one at a time in a copy | Every one was noticed by a test in this repository |
 | `tools/agent-smoke.ps1`: the real CLI and MCP server with an isolated copy of the app | 22 checks passed |
 | `tools/build.ps1` | Passed without warnings |
 
 These checks sent no real keys, opened no microphone and touched no clipboard. They do
 not prove a physical dictation into the Claude app. Only such a dictation shows that
-Windows reports a real click, and that the box in front in another program is read.
+Windows reports a real click, that Sona tells its own Ctrl+V from yours before it presses
+Enter, and that the box in front in another program is read.
 
 ## November 13 successful owner 0.6.2 test
 

@@ -32,7 +32,13 @@ title and the name of the text box have to match as well. This has limits:
 - **An app can change its address by itself**, for example when a new chat gets its own
   one a few seconds after the first message, or when a mail draft is saved. Sona follows
   such a change in the first second only. Later it counts as another page, and the draft
-  stays in Sona. It does not wait for the old page either, because that one is gone.
+  stays in Sona. It does not wait for the old page either, because that one is gone. If
+  you click or use a shortcut within about a second of the change, though, Sona takes it
+  for yours. A draft that may wait then waits for the old page, and it would go into any
+  page that looks the same, such as another new chat.
+- **A click or shortcut in the first half second** can leave the start page unclear when
+  the app or the microphone answers slowly. Then the draft stays in Sona, even if you
+  stayed in the same chat.
 - **A page title or the name of the box can change by itself** too. Where the address has
   no ID, that also counts as another page.
 - **An address can end in the ID of a workspace or account** instead of a chat. All
