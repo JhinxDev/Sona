@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Documentation**: move the `README.md` header to the shared centered layout
+  with a live latest-release badge and a short project summary, and correct the
+  note that called the current release a pre-release.
+
 ## 0.8.3 - Tray error surfacing, MCP elevation safety, idle efficiency, and cleanup
 
 - **Dictation error surfacing and overlay feedback**:
