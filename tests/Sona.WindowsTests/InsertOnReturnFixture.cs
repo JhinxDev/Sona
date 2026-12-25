@@ -425,6 +425,7 @@ internal static partial class InsertOnReturnFixture
 
         await KeepsOutAsync("Pasted by hand from a menu", paste => { paste.Content = "Hello.\n\nThe waiting\u00A0fixture\n\uFEFF\ndraft. And more."; return Task.CompletedTask; });
         await KeepsOutAsync("Pasted and sent by hand", async paste => { await TypeAsync(paste, Text); await TypeAsync(paste, ""); });
+        await KeepsOutAsync("Pasted and sent by hand before Sona looked", paste => TypeAsync(paste, ""));
         await KeepsOutAsync("Pasted by hand and changed", async paste => { await TypeAsync(paste, Text); await TypeAsync(paste, "The waiting fixture draft, with one more word."); });
         await KeepsOutAsync("Short draft that the box already contains", paste => { paste.Content = "Yes. The rest follows tomorrow."; return Task.CompletedTask; }, "Yes.");
         await KeepsOutAsync("Pasted and sent by hand, then away within a second", async paste =>
