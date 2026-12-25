@@ -140,10 +140,10 @@ public partial class MainWindow
         Pages.SelectedIndex = 0; Show(); WindowState = WindowState.Normal; Activate(); Draft.Focus();
     }
 
-    private void ShowRetainedDraftNotice()
+    private void ShowRetainedDraftNotice(RetainedDraftNotice? notice = null)
     {
         overlay.UpdateTranscript("", "");
-        var notice = RetainedDraftNotice.Select(recordingLimitReached,
+        notice ??= RetainedDraftNotice.Select(recordingLimitReached,
             lastDelivery?.ClipboardRecovery ?? fallbackCopied,
             lastDelivery?.PasteRequested ?? false,
             lastDelivery?.PasteConfirmed ?? false,

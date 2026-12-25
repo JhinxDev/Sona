@@ -43,6 +43,22 @@ internal static class ReturnReaderChecks
         check(Place() == FieldPlace.From([new(ChatA, "Inbox")], "Message") && app.Shell.Reads == 0, "The text of an editable document is never read");
         app.Set(() => app.Chat.Address = "");
         check(Place() == null, "Without an address there is no proof");
+        app.Set(() => app.Chat.Address = ChatA);
+        check(Insertion.PlaceOf(field, app.Window + 1) == null, "A page counts only when the way up to the window of the box is known");
+
+        var asked = 0;
+        var follow = Insertion.FollowPlace(() => { asked++; return field; }, app.Window); var started = follow();
+        app.Set(() => app.Chat.Address = ChatB);
+        check(started != null && follow() is { } later && later == Place() && later != started && asked == 1, "A later look goes back to the box where the dictation started, wherever the focus is");
+        var tries = 0; follow = Insertion.FollowPlace(() => tries++ == 0 ? null : tries == 2 ? throw new ElementNotAvailableException() : field, app.Window);
+        check(follow() == null && tries == 2 && follow() == Place(), "A look that fails is tried once more. Failing twice is no proof, and a later look starts fresh");
+
+        var button = app.Find(ControlType.Button); var page = app.Find(ControlType.Document);
+        app.Set(() => { app.Chat.Address = "https://mail.example.com/inbox"; app.Chat.Title = "Inbox"; });
+        check(Insertion.PageAround(button, app.Window) is { } around && around == Insertion.PageAround(field, app.Window) && around == FieldPlace.FromPage([new("https://mail.example.com/inbox", "Inbox")]), "Outside a text box, the page around the focus counts, without the name of any control");
+        app.Set(() => app.Chat.Title = "Sent");
+        check(Insertion.PageAround(button, app.Window) == FieldPlace.FromPage([new("https://mail.example.com/inbox", "Sent")]), "The reader sees that this page changed");
+        check(page.Current.Name == "App" && Insertion.PageAround(app.Find("Sent"), app.Window) == Insertion.PageAround(button, app.Window) && Insertion.PageAround(page, app.Window) == null, "The focus can be on the page itself");
 
         check(!Insertion.HasSelection(field), "A caret alone is no selection");
         app.Set(() => app.Box.Select(0, 5)); check(Insertion.HasSelection(field), "Selected text is noticed");
@@ -80,7 +96,7 @@ internal static class ReturnReaderChecks
                 void Give(string name, object value) => Part(name).SetValue(hotkeys, value);
                 // It also starts with the keys that someone at this computer holds down right now. Forget those.
                 ((HoldGesture)Part("gesture").GetValue(hotkeys)!).Baseline([]);
-                long After(int key, bool pressed = true) { Thread.Sleep(40); hotkeys.TakeKey(key, pressed, injected: false); return hotkeys.LastPressAt; }
+                long After(int key, bool pressed = true, bool withModifier = false) { Thread.Sleep(40); hotkeys.TakeKey(key, pressed, injected: false, withModifier); return hotkeys.LastPressAt; }
                 var before = After(0x41, pressed: false); var typed = After(0x41);
                 check(Environment.TickCount64 - typed < 2_000 && typed > before, "A pressed key leaves its time");
                 check(After(0x41, pressed: false) == typed, "Letting it go does not");
@@ -88,6 +104,10 @@ internal static class ReturnReaderChecks
                 Give("awaitingResult", () => true); Give("readSubmitFocusEpoch", () => (long?)1); Give("queueResultSend", () => { sent++; });
                 check(After(0x0D) == typed && sent == 1 && After(0x0D, pressed: false) == typed, "An Enter that Sona keeps for itself does not count");
                 check(After(0x42) > typed, "The next key counts again");
+                Give("awaitingResult", () => false); Give("readSubmitFocusEpoch", () => (long?)null);
+                bool Command(int key, bool withModifier = false) { var at = After(key, withModifier: withModifier); After(key, pressed: false); return hotkeys.LastCommandAt == at; }
+                check(new[] { 0x08, 0x20, 0x30, 0x39, 0x41, 0x5A, 0x60, 0x6E, 0xBA, 0xDE, 0xE2, 0xE7 }.All(key => !Command(key)), "Plain typing is no command");
+                check(new[] { 0x0D, 0x09, 0x1B, 0x26, 0x2D, 0x2E, 0x70, 0xA6 }.All(key => Command(key)) && Command(0x56, withModifier: true) && Command(0x31, withModifier: true), "Enter, Tab, arrows, Insert, function keys and every shortcut are commands");
             }
             catch (Exception error) { failure = error; }
         }) { IsBackground = true };
@@ -123,6 +143,8 @@ internal static class ReturnReaderChecks
         public void Set(Action change) => dispatcher.Invoke(change);
         public AutomationElement Find(ControlType type) => AutomationElement.FromHandle(Window)
             .FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, type)) ?? throw new Exception("The hidden window shows no " + type.ProgrammaticName);
+        public AutomationElement Find(string name) => AutomationElement.FromHandle(Window)
+            .FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name)) ?? throw new Exception("The hidden window shows no " + name);
         public void Dispose() { if (dispatcher.HasShutdownStarted) return; dispatcher.Invoke(() => source!.Dispose()); dispatcher.InvokeShutdown(); }
     }
 

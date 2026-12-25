@@ -104,6 +104,12 @@ internal static class ReturnWaitChecks
         check(FieldPlace.From([frame, new(chat, "Chat")], "Editor") is { } inFrame && inFrame != FieldPlace.From([new("https://ads.example.com/", ""), new(chat, "Chat")], "Editor"),
             "Every document around the box has to match");
 
+        check(FieldPlace.FromPage([frame, new(chat, "Chat"), shell]) is { } alone && alone == FieldPlace.FromPage([new(chat, "Renamed")]) && alone != FieldPlace.FromPage([new(chat.Replace("2222", "3333"), "Chat")]),
+            "Outside a text box, only the web page itself counts");
+        check(FieldPlace.FromPage([new("https://mail.example.com/inbox", "Inbox")]) is { } mail && mail != FieldPlace.FromPage([new("https://mail.example.com/inbox", "Sent")]) && FieldPlace.FromPage([]) == null && FieldPlace.FromPage([shell]) == null,
+            "There, a shared address needs the title too, and no web page is no proof");
+        check(FieldPlace.Unclear == FieldPlace.Unclear && At(chat) != FieldPlace.Unclear && FieldPlace.FromPage([new(chat, "Chat")]) != FieldPlace.Unclear, "An unclear start matches no page");
+
         var shown = At(chat)!.ToString();
         check(shown == "FieldPlace" && !System.Text.Json.JsonSerializer.Serialize(At(chat)).Contains("claude", StringComparison.OrdinalIgnoreCase),
             "A proof never shows the address it came from");

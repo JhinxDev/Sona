@@ -13,7 +13,7 @@ using Sona.Core;
 /// A finished draft waits for the text box where the dictation started. Everything
 /// around Sona is pretend: microphone, speech engine, clipboard, windows and pages.
 /// </summary>
-internal static class InsertOnReturnFixture
+internal static partial class InsertOnReturnFixture
 {
     private const string Text = "The waiting fixture draft.";
     private const string ChatA = "https://chat.example.com/c/1f0c6f2e-aaaa-4a5b", ChatB = "https://chat.example.com/c/1f0c6f2e-bbbb-4a5b";
@@ -80,6 +80,8 @@ internal static class InsertOnReturnFixture
         await NextRecordingAsync(world);
         await LastMomentAsync(world);
         await TodayAsync(world);
+        await EveryDictationAsync(world);
+        world.Check(world.NeverShown, "No window, notice or recording display was ever shown");
     }
 
     private static async Task SameBoxAsync(World world)
@@ -217,27 +219,12 @@ internal static class InsertOnReturnFixture
 
         foreach (var byKey in new[] { false, true })
         {
-            name = "Another chat picked by " + (byKey ? "key" : "click") + " right after the start";
-            paste = await world.DictateAsync(() => { }, onPageRead: count => { if (count != 1) return; if (byKey) world.PressKey(ChatB); else world.Click(ChatB); });
+            name = "Another chat picked by " + (byKey ? "key" : "click") + " soon after the start";
+            paste = await world.DictateAsync(() => { }, onPageRead: count => { if (count != 2) return; if (byKey) world.PressKey(ChatB); else world.Click(ChatB); });
             world.Check(paste.Pastes == 0 && await world.WaitingAsync(), name + ": the draft still belongs to the first one");
             world.Click(ChatA); await world.LookAsync(200); await world.LookAsync(1_000);
             world.Check(paste.Pastes == 1, name + ": it goes in there");
         }
-
-        name = "Very short dictation";
-        var reading = new ManualResetEventSlim(); var slowApp = new ManualResetEventSlim();
-        paste = await world.DictateAsync(() => { reading.Wait(5_000); world.Click(ChatB); }, waitForPage: false,
-            onPageRead: count => { if (count != 1) return; reading.Set(); slowApp.Wait(5_000); },
-            whileTranscribing: () => _ = Task.Delay(200).ContinueWith(_ => slowApp.Set()));
-        world.Check(paste.Pastes == 0 && await world.WaitingAsync(), name + ": Sona finishes reading the page first, so the other chat stays empty");
-        world.Click(ChatA); await world.LookAsync(200); await world.LookAsync(1_000);
-        world.Check(paste.Pastes == 1, name + ": the draft goes into the first chat");
-
-        name = "App that does not answer";
-        slowApp.Reset(); world.PageReadLimit = 50;
-        paste = await world.DictateAsync(() => { }, waitForPage: false, onPageRead: _ => slowApp.Wait(5_000));
-        world.Check(paste.Pastes == 1 && world.PagesRead == 1 && !await world.WaitingAsync(), name + ": a dictation is not held up, and works as with the setting off");
-        slowApp.Set(); await world.PageReadAsync(); world.PageReadLimit = 10_000;
 
         name = "Left while Sona still looked at the page";
         var early = "";
@@ -336,6 +323,10 @@ internal static class InsertOnReturnFixture
         world.Check(paste.Pastes == 1, name + ": it goes in after a second of quiet");
 
         name = "Typing in the box when the draft gets ready";
+        paste = await world.DictateAsync(() => { world.Type(); world.Paste.OnSave = world.Type; });
+        world.Check(paste.Pastes == 1 && world.PauseBeforePaste == 0, name + ": it goes in at once, like without the setting");
+
+        name = "Command keys in the box when the draft gets ready";
         paste = await world.DictateAsync(() => { var pause = world.Paste.OnDelay!; world.Paste.OnDelay = milliseconds => { pause(milliseconds); world.PressKey(); }; world.PressKey(); });
         world.Check(paste.Pastes == 0 && await world.WaitingAsync(), name + ": the draft holds back");
         await world.LookAsync(900);
@@ -394,6 +385,16 @@ internal static class InsertOnReturnFixture
         world.Check(await world.WaitingAsync(), name + ": the draft still waits");
         world.Lock();
 
+        name = "The X on another message";
+        first = await world.DictateAsync(world.Leave); await world.LookAsync(200);
+        world.Call("ShowShortcutNotice", "Dictation failed", "Something about another recording.");
+        await world.CloseMessageAsync();
+        world.Check(!world.MessageShown && await world.WaitingAsync(), name + ": it closes that message at once, and the draft still waits");
+        await world.LookAsync(200);
+        world.Check(world.Notice.Title == "Draft waiting", name + ": the waiting notice comes back");
+        world.Return(); await world.LookAsync(2_000);
+        world.Check(first.Pastes == 1, name + ": the draft goes in after the return");
+
         name = "Insert shortcut";
         first = await world.DictateAsync(world.Leave);
         await (Task)world.Call("InsertReadyAsync", world.Focused)!;
@@ -406,17 +407,17 @@ internal static class InsertOnReturnFixture
     private static async Task PastedByHandAsync(World world)
     {
         world.Settings.CopyToClipboard = true;
-        async Task<EnterDeliveryFixture.FakeDelivery> ComeBackAsync(Func<EnterDeliveryFixture.FakeDelivery, Task> act, string text = Text)
+        async Task<EnterDeliveryFixture.FakeDelivery> ComeBackAsync(Func<EnterDeliveryFixture.FakeDelivery, Task> act, string text = Text, Action? whileSpeaking = null)
         {
-            var paste = await world.DictateAsync(world.Leave, text);
+            var paste = await world.DictateAsync(whileSpeaking ?? world.Leave, text);
             world.Check(world.Copied == text && await world.WaitingAsync(), "The draft waits and is on the clipboard too");
-            world.Pass(1_000); world.PressKey(); world.Pass(100); world.Return(); await world.LookAsync(200);
+            if (whileSpeaking == null) { world.Pass(1_000); world.PressKey(); world.Pass(100); world.Return(); await world.LookAsync(200); }
             await act(paste); await world.LookAsync(2_000); await world.LookAsync(10_000);
             return paste;
         }
-        async Task KeepsOutAsync(string name, Func<EnterDeliveryFixture.FakeDelivery, Task> act, string text = Text)
+        async Task KeepsOutAsync(string name, Func<EnterDeliveryFixture.FakeDelivery, Task> act, string text = Text, Action? whileSpeaking = null)
         {
-            var paste = await ComeBackAsync(act, text);
+            var paste = await ComeBackAsync(act, text, whileSpeaking);
             world.Check(paste.Pastes == 0 && !await world.WaitingAsync() && world.Draft == text && world.Outcome == "ReturnMaybePasted" && world.Notice == ("Check the draft", "Look before pasting again."), name + ": it does not go in twice, and a notice says so");
         }
         async Task TypeAsync(EnterDeliveryFixture.FakeDelivery paste, string content) { world.PressKey(); paste.Content = content; await world.LookAsync(300); }
@@ -425,11 +426,37 @@ internal static class InsertOnReturnFixture
         await KeepsOutAsync("Pasted and sent by hand", async paste => { await TypeAsync(paste, Text); await TypeAsync(paste, ""); });
         await KeepsOutAsync("Pasted by hand and changed", async paste => { await TypeAsync(paste, Text); await TypeAsync(paste, "The waiting fixture draft, with one more word."); });
         await KeepsOutAsync("Short draft that the box already contains", paste => { paste.Content = "Yes. The rest follows tomorrow."; return Task.CompletedTask; }, "Yes.");
+        await KeepsOutAsync("Pasted and sent by hand, then away within a second", async paste =>
+        {
+            await TypeAsync(paste, Text); await TypeAsync(paste, ""); world.Leave(); await world.LookAsync(20_000); world.Return();
+        });
+        await KeepsOutAsync("Pasted over selected text and sent by hand", async paste =>
+        {
+            world.Selected = true; world.PressKey(); await world.LookAsync(20); await TypeAsync(paste, Text); world.Selected = false; await TypeAsync(paste, ""); world.OpenPanel(); world.FocusBox();
+        });
+        await KeepsOutAsync("Pasted and sent by hand while Sona still held back", async paste => { await world.LookAsync(50); }, whileSpeaking: () =>
+        {
+            var pause = world.Paste.OnDelay!; var pauses = 0; world.PressKey();
+            world.Paste.OnDelay = milliseconds =>
+            {
+                pause(milliseconds); pauses++;
+                if (pauses == 5) { world.PressKey(); world.Paste.Content = Text; }
+                if (pauses == 14) { world.PressKey(); world.Paste.Content = ""; }
+            };
+        });
         var other = await ComeBackAsync(paste => { paste.Content = "Hello. The waiting"; return Task.CompletedTask; });
         world.Check(other.Pastes == 1 && !await world.WaitingAsync(), "Something else in the box, and keys pressed only before the return: the draft goes in");
         other = await world.DictateAsync(() => { world.Pass(1_000); world.PressKey(); world.Pass(5_000); world.Page = ChatB; });
         world.Page = ChatA; await world.LookAsync(10_000);
         world.Check(other.Pastes == 1 && !await world.WaitingAsync(), "Keys pressed in the box before the draft was there: the draft goes in");
+        other = await world.DictateAsync(world.Leave);
+        world.Return(ChatB); await world.LookAsync(2_000);
+        world.PressKey(ChatA, opensAfter: 250); await world.LookAsync(50); await world.LookAsync(300);
+        world.Check(other.Pastes == 0 && await world.WaitingAsync(), "The key that opened the right chat did not paste anything: the draft still waits");
+        await world.LookAsync(1_000);
+        world.Check(other.Pastes == 1, "The key that opened the right chat did not paste anything: the draft goes in");
+        other = await ComeBackAsync(_ => { world.Type(); return Task.CompletedTask; });
+        world.Check(other.Pastes == 1, "Plain typing after the return cannot paste, so the draft goes in after a pause");
         world.Settings.CopyToClipboard = false;
     }
 
@@ -479,16 +506,35 @@ internal static class InsertOnReturnFixture
         first = await world.DictateAsync(world.Leave);
         var second = await world.DictateAsync(() => world.Check(world.Waits && world.Copied == "", name + ": the first draft waits until the second one is there"), next);
         world.Check(world.Copied == Text && first.Pastes == 0 && second is { Pastes: 1, Payload: next, Clipboard: Text } && !await world.WaitingAsync(), name + ": the first draft gets a recovery copy, the second one goes in");
-        world.Check(world.Notice.Title == "", name + ": there is nothing to announce");
+        world.Check(world.Notice == ("Draft copied", "The earlier one. Ctrl+V to paste.") && world.Detail.EndsWith("Your earlier draft stopped waiting. It is on the clipboard now."), name + ": a notice says where the first one is");
         await world.LookAsync(10_000);
         world.Check(first.Pastes == 0 && second.Pastes == 1, name + ": the first draft does not follow later");
+
+        name = "Next dictation, without a recovery copy";
+        world.Settings.CopyOnInsertionFailure = false;
+        await world.DictateAsync(world.Leave); second = await world.DictateAsync(() => { }, next);
+        world.Check(second.Pastes == 1 && world.Copied == "" && world.Notice == ("Stopped waiting", "Another recording took its place."), name + ": the notice does not promise one");
+        world.Settings.CopyOnInsertionFailure = true;
+
+        name = "Next dictation, copied by the owner's own rule";
+        world.Settings.CopyToClipboard = true;
+        await world.DictateAsync(world.Leave); second = await world.DictateAsync(() => { }, next);
+        world.Check(second.Pastes == 1 && world.Copied == next && world.Notice == ("Stopped waiting", "Another recording took its place."), name + ": the notice does not call that the earlier draft");
+        world.Settings.CopyToClipboard = false;
 
         name = "Next dictation waits too";
         await world.DictateAsync(world.Leave);
         second = await world.DictateAsync(world.Leave, next);
         world.Check(world.Copied == Text && await world.WaitingAsync() && world.Draft == next, name + ": it takes the place of the first one");
+        world.Check(world.StatusText == "Draft waiting" && world.Detail.EndsWith("Your earlier draft stopped waiting. It is on the clipboard now."), name + ": Home says where the first one is");
         await world.LookAsync(181_000);
         world.Check(world.Copied == next && world.Notice == ("Draft copied", "Stopped waiting. Ctrl+V to paste."), name + ": it gets a recovery copy of its own");
+
+        name = "Next dictation stays in Sona";
+        await world.DictateAsync(world.Leave); world.Page = null;
+        second = await world.DictateAsync(world.Leave, next, keepPage: true);
+        world.Check(second.Pastes == 0 && world.Copied == next && !await world.WaitingAsync() && world.Notice == ("Draft copied", "Focus changed. Ctrl+V to paste."), name + ": the notice is about the new draft");
+        world.Check(world.Detail.EndsWith("Your earlier draft stopped waiting. History has it, unless history was paused."), name + ": Home says where the first one is");
 
         name = "Locked during the next recording";
         await world.DictateAsync(world.Leave);
@@ -561,11 +607,10 @@ internal static class InsertOnReturnFixture
             world.Leave();
             world.Check(world.Label.StartsWith("Draft stays in Sona"), name + ": the recording display is as before");
         });
-        world.Check(paste.Pastes == 0 && !await world.WaitingAsync() && world.PagesRead == 0 && world.Copied == Text && world.Notice == ("Draft copied", "Focus changed. Ctrl+V to paste."), name + ": the draft stays in Sona and no page is ever read");
+        world.Check(paste.Pastes == 0 && !await world.WaitingAsync() && world.Copied == Text && world.Notice == ("Draft copied", "Focus changed. Ctrl+V to paste."), name + ": the draft stays in Sona");
         world.Return(); await world.LookAsync(2_000);
         world.Check(paste.Pastes == 0, name + ": and nothing goes in later");
         world.Settings.InsertOnReturn = true;
-        world.Check(world.NeverShown, "No window, notice or recording display was ever shown");
     }
 
     /// <summary>The pretend desktop: one app with a text box, and everything else.</summary>
@@ -578,7 +623,7 @@ internal static class InsertOnReturnFixture
         private readonly byte[] sound = new byte[64000];
         private (nint Window, int Owner) front;
         private DraftTarget? focused;
-        private long skipped, keyAt;
+        private long skipped, keyAt, commandAt;
         private (string Page, long At)? opening;
         public readonly Action<bool, string> Check;
         public Preferences Settings { get; }
@@ -586,7 +631,13 @@ internal static class InsertOnReturnFixture
         public List<string> Typed { get; } = [];
         public string? Page { get; set; } = ChatA;
         public int PagesRead { get; private set; }
+        /// <summary>Looks that came back to the box where the dictation started.</summary>
+        public int LaterLooks { get; private set; }
         public Action<int>? OnPageRead { get; set; }
+        /// <summary>This many looks at the page fail from now on, like in a busy app.</summary>
+        public int FailingLooks { get; set; }
+        /// <summary>Set to stop Sona before its next look at the page.</summary>
+        public Task? HoldLooks { get; set; }
         public bool WindowOpen { get; set; } = true;
         public bool Pressed { get; set; }
         public bool Selected { get; set; }
@@ -604,14 +655,24 @@ internal static class InsertOnReturnFixture
                 text => { Typed.Add(text); return (uint)text.Length * 2; })
             {
                 ForegroundForTests = () => front, WindowOpenForTests = () => WindowOpen, SelectionForTests = () => Selected,
-                PlaceForTests = box =>
+                // Sona follows its box without the focus. Outside any box, it looks at the page in front.
+                PlaceForTests = (box, needsFocus) =>
                 {
-                    var place = Insertion.SameFieldIdentity(box, focused) ? FieldPlace.From([new(Page, "Chat")], "Message") : null;
+                    var place = FailingLooks > 0 ? null : box == null ? FieldPlace.FromPage([new(Page, "Chat")])
+                        : !needsFocus || Insertion.SameFieldIdentity(box, focused) ? FieldPlace.From([new(Page, "Chat")], "Message") : null;
+                    if (FailingLooks > 0) FailingLooks--;
+                    if (!needsFocus) LaterLooks++;
                     PagesRead++; OnPageRead?.Invoke(PagesRead); return place;
+                },
+                PauseForTests = async milliseconds =>
+                {
+                    if (self!.ClockForTests == null) { await Task.Delay(milliseconds); return; }
+                    if (HoldLooks is { } hold) await hold;
+                    Pass(milliseconds);
                 },
                 // A click stays noticeable until someone asks, like in Windows.
                 ClickedForTests = () => { var pressed = Pressed || clicked; clicked = false; return pressed; },
-                KeyPressedAt = () => keyAt
+                KeyPressedAt = () => keyAt, CommandPressedAt = () => commandAt
             };
             window = new MainWindow(["--test-ui"], insertion)
             {
@@ -632,16 +693,26 @@ internal static class InsertOnReturnFixture
         public TextBox DraftBox => Part<TextBox>("Draft");
         public string Draft => DraftBox.Text;
         public string StatusText => Part<TextBlock>("Status").Text;
+        public string Detail => Part<TextBlock>("StatusDetail").Text;
         public string Label => ((RecordingDestinationContext)Field("destinationContext")!).Label;
         public JsonElement Delivery => JsonSerializer.SerializeToElement(Field("lastDelivery"));
         public string? Outcome => Delivery.GetProperty("Outcome").GetString();
+        /// <summary>The last draft that stayed in Sona, as the status reports it.</summary>
+        public string? Retained => JsonSerializer.SerializeToElement(Field("lastRetainedDelivery")).GetProperty("Outcome").GetString();
         public void CopyFromHistory(string draft) =>
             Call("CopyHistoryDraft_Click", new Button { Tag = new HistoryItem(Guid.NewGuid(), DateTimeOffset.Now, draft, draft) }, new RoutedEventArgs());
         public Button OverlayButton(string name) => OverlayPart<Button>(name);
         public (string Title, string Hint) Notice => OverlayPart<FrameworkElement>("NoticeDisplay").Visibility == Visibility.Visible
             ? (OverlayPart<TextBlock>("NoticeTitle").Text, OverlayPart<TextBlock>("NoticeHint").Text) : ("", "");
         public int PageReadLimit { set => window.PageReadLimit = value; }
-        public Task PageReadAsync() => window.RecordingPlaceForTests;
+        public Task PageReadAsync() => window.StartPageForTests;
+        public bool MessageShown => ((DispatcherTimer)Field("barPreview")!).IsEnabled;
+        /// <summary>The X on a message that is not about a waiting draft.</summary>
+        public async Task CloseMessageAsync()
+        {
+            typeof(Overlay).GetMethod("Cancel_Click", Hidden)!.Invoke(window.OverlayForTests, [window, new RoutedEventArgs()]);
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        }
         public string ShownTarget => OverlayPart<TextBlock>("PanelTarget").Text;
         public bool NeverShown => !window.IsVisible && !window.OverlayForTests.IsVisible;
         public bool Waits => Field("waitingDraft") != null;
@@ -668,12 +739,15 @@ internal static class InsertOnReturnFixture
         }
 
         /// <summary>One whole dictation that starts in the box of the first chat.</summary>
-        public async Task<EnterDeliveryFixture.FakeDelivery> DictateAsync(Action whileSpeaking, string text = Text, bool enter = false, bool realClock = false, bool keepPage = false, bool waitForPage = true, Action<int>? onPageRead = null, Action? whileTranscribing = null)
+        public async Task<EnterDeliveryFixture.FakeDelivery> DictateAsync(Action whileSpeaking, string text = Text, bool enter = false, bool realClock = false, bool keepPage = false, bool waitForPage = true, Action<int>? onPageRead = null, Action? whileTranscribing = null, int failingLooks = 0, bool settled = false, bool outside = false)
         {
             insertion.ClockForTests = realClock ? null : () => Now;
-            Move(original, (original.Window, original.OwnerProcessId), "Chat app");
+            Move(outside ? null : original, (original.Window, original.OwnerProcessId), "Chat app");
+            window.TargetCaptureForTests = outside ? () => focused == null ? OnThePage() : Ready() : null;
+            if (settled) Pass(1_000);
             if (!keepPage) Page = ChatA;
-            WindowOpen = true; Pressed = clicked = Selected = false; keyAt = 0; opening = null; Typed.Clear(); PagesRead = 0; OnPageRead = onPageRead;
+            FailingLooks = failingLooks;
+            WindowOpen = true; Pressed = clicked = Selected = false; keyAt = commandAt = 0; opening = null; Typed.Clear(); PagesRead = LaterLooks = 0; OnPageRead = onPageRead;
             var paste = Paste = new(); insertion.PasteTransportForTests = paste; PauseBeforePaste = 0;
             paste.OnDelay = milliseconds => { Pass(milliseconds); if (paste.Pastes == 0) PauseBeforePaste += milliseconds; };
             window.ClipboardSequenceForTests = () => paste.Sequence;
@@ -688,6 +762,12 @@ internal static class InsertOnReturnFixture
             else { Call("FinishAndSendShortcut", Call("ReadSubmitFocusEpoch") as long? ?? -1); await OperationAsync(); }
             return paste;
         }
+
+        // The focus is on the page itself, not in a text box.
+        private TargetCaptureResult OnThePage() => new(null, TargetCaptureStatus.ReadOnlyField)
+        { ForegroundWindow = original.Window, WindowProcessId = original.OwnerProcessId, ProviderProcessId = original.ProcessId, ControlTypeId = 50030, ReadOnly = true, Stable = true, WindowStable = true, FieldInForegroundWindow = true, RuntimeIdentityHash = TargetCaptureResult.HashRuntimeId([5, 5]), FocusEpochBefore = insertion.FocusEpoch, FocusEpochAfter = insertion.FocusEpoch };
+        private TargetCaptureResult Ready() => new(Focused, TargetCaptureStatus.Ready)
+        { ForegroundWindow = original.Window, WindowProcessId = original.OwnerProcessId, ProviderProcessId = original.ProcessId, ControlTypeId = 50004, Stable = true, WindowStable = true, FieldInForegroundWindow = true, RuntimeIdentityHash = TargetCaptureResult.HashRuntimeId(original.RuntimeId), FocusEpochBefore = insertion.FocusEpoch, FocusEpochAfter = insertion.FocusEpoch };
 
         /// <summary>Time passes, then Sona's timer looks once.</summary>
         public Task LookAsync(int milliseconds) { Pass(milliseconds); return window.LookForReturnForTestsAsync(); }
@@ -706,7 +786,9 @@ internal static class InsertOnReturnFixture
         }
         /// <summary>Another chat opens in the same box, at once or a moment later. Nothing tells Windows about it.</summary>
         public void Click(string page, int opensAfter = 0) { clicked = true; opening = (page, Now + opensAfter); Pass(0); }
-        public void PressKey(string? page = null, int opensAfter = 0) { keyAt = Now; if (page != null) { opening = (page, Now + opensAfter); Pass(0); } }
+        public void PressKey(string? page = null, int opensAfter = 0) { keyAt = commandAt = Now; if (page != null) { opening = (page, Now + opensAfter); Pass(0); } }
+        /// <summary>Letters and words. They cannot open another chat.</summary>
+        public void Type() => keyAt = Now;
         private void Move(DraftTarget? box, (nint Window, int Owner) window, string app)
         {
             focused = box; front = window; insertion.ObserveFocusEvent(0, 0);

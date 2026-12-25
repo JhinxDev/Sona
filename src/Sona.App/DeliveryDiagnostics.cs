@@ -16,7 +16,7 @@ public partial class MainWindow
 {
     private DeliveryObservation? lastDelivery;
     private DeliveryObservation? lastRetainedDelivery;
-    private void ObserveDelivery(DictationSession current, bool retainOnly, bool pasteAttempted, bool stoppedByEnter, bool waits = false, bool onReturn = false)
+    private void ObserveDelivery(DictationSession current, bool retainOnly, bool pasteAttempted, bool stoppedByEnter, bool waits = false, bool onReturn = false, string? keptOut = null)
     {
         var requested = submitOnComplete || pendingSubmission.IsRequested;
         var outcome = current.State == SessionState.Cancelled ? "Cancelled"
@@ -32,6 +32,7 @@ public partial class MainWindow
             : pasteAttempted && insertion.LastPasteConfirmed && requested ? "PasteConfirmedSendWithheld"
             : pasteAttempted && insertion.LastPasteConfirmed ? "PasteConfirmed"
             : destinationContext.DestinationChanged ? "FocusChanged"
+            : keptOut != null ? keptOut
             : pasteAttempted && current.State == SessionState.Inserted ? "PasteUnconfirmed"
             : pasteAttempted ? "InsertionRefused"
             : current.State == SessionState.Inserted ? "Inserted"
@@ -55,7 +56,7 @@ public partial class MainWindow
             pasteAttempted ? insertion.LastClipboardFailureCode : null,
             pasteAttempted ? insertion.LastClipboardUnsupportedFormat : null, onReturn);
         if ((preferences.AutoInsert || requested) && outcome is
-            ("NoCapturedField" or "FocusChanged" or "InsertionRefused" or "PasteUnconfirmed" or "PasteConfirmedSendWithheld" or "UnicodeUnconfirmed" or "UnicodeConfirmedSendWithheld"))
+            ("NoCapturedField" or "FocusChanged" or "PageChanged" or "PageUnclear" or "MaybePasted" or "InsertionRefused" or "PasteUnconfirmed" or "PasteConfirmedSendWithheld" or "UnicodeUnconfirmed" or "UnicodeConfirmedSendWithheld"))
             lastRetainedDelivery = lastDelivery;
     }
 }

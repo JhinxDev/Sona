@@ -16,6 +16,10 @@ public partial class MainWindow
         bool StoppedByEnter, string AppName, ImageSource Icon, ReturnWait Wait, DeliveryObservation Report)
     {
         public uint ClipboardSequence { get; set; }
+        /// <summary>When this draft also went to the clipboard, because every draft does. Then it can be pasted by hand.</summary>
+        public long? CopiedAt { get; init; }
+        /// <summary>The last key that Sona took for such a paste and looked into.</summary>
+        public long KeyLookedAt { get; set; }
         public bool Inserting { get; set; }
         public Action? StopAfterInserting { get; set; }
         /// <summary>Set while another recording runs. Puts this draft back when that one brings no text.</summary>
@@ -26,39 +30,23 @@ public partial class MainWindow
     private readonly DispatcherTimer returnTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private WaitingDraft? waitingDraft;
     private Task returnCheck = Task.CompletedTask;
-    private Task<FieldPlace?>? recordingPlace;
-    /// <summary>A finished dictation never waits longer than this for a slow app to show its page.</summary>
-    internal int PageReadLimit { get; set; } = 1_000;
-    internal Task RecordingPlaceForTests => recordingPlace ?? Task.CompletedTask;
     internal Task LookForReturnForTestsAsync() { LookForReturn(); return returnCheck; }
     private bool DraftsMayWait => preferences.InsertOnReturn && preferences.AutoInsert;
 
-    // Null while the setting is off, or when nothing shows which page the box is on.
-    private FieldPlace? KnownPlace => DraftsMayWait && recordingPlace is { IsCompletedSuccessfully: true } read ? read.Result : null;
-    private void ReadRecordingPlace(DraftTarget? field) => recordingPlace = field != null && DraftsMayWait ? ReadRecordingPlaceAsync(field) : null;
-
-    // The app may still be opening the chat that the owner clicked right before the
-    // recording. So the page is read again a second later, unless something was pressed since.
-    private async Task<FieldPlace?> ReadRecordingPlaceAsync(DraftTarget field)
-    {
-        var clicks = insertion.CountClicks(); var keyAt = insertion.LastKeyAt;
-        var first = await Task.Run(() => insertion.ReadPlace(field));
-        if (insertion.ClockForTests == null) await Task.Delay(1_000);
-        var settled = await Task.Run(() => insertion.ReadPlace(field));
-        return settled == null || insertion.CountClicks() != clicks || insertion.LastKeyAt != keyAt ? first : settled;
-    }
+    // Only a box that Sona can prove again later is worth waiting for.
+    private bool DraftCanWait => DraftsMayWait && startPage is { InBox: true, Known: true, Place: { } place } && place != FieldPlace.Unclear;
 
     // The recording display says where the draft will go.
     private void ShowDestination()
     {
-        destinationContext.DraftWaits = KnownPlace != null;
+        destinationContext.DraftWaits = DraftCanWait;
         overlay.UpdateTarget(destinationContext.Label); overlay.UpdateAppIcon(destinationContext.Icon);
     }
 
-    private void WaitForReturn(DictationSession current, FieldPlace place, uint clipboardSequence, bool stoppedByEnter)
+    private void WaitForReturn(DictationSession current, FieldPlace place, uint clipboardSequence, long? copiedAt, bool stoppedByEnter)
     {
         waitingDraft = new(current, current.Draft, target!, place, stoppedByEnter, destinationContext.DestinationName, destinationContext.DestinationIcon, new(insertion.Now), lastDelivery!)
-        { ClipboardSequence = clipboardSequence };
+        { ClipboardSequence = clipboardSequence, CopiedAt = copiedAt };
         DescribeWaiting();
         if (insertion.ClockForTests == null) returnTimer.Start();
     }
@@ -97,14 +85,24 @@ public partial class MainWindow
     }
 
     /// <summary>The other recording brought a draft of its own.</summary>
-    /// <returns>The clipboard number that the new draft may replace. The copy of the earlier draft changes it.</returns>
-    private uint ReplaceWaiting(uint clipboardSequence)
+    /// <returns>
+    /// The clipboard number that the new draft may replace, because the copy of the earlier
+    /// draft changes it. And whether there is such a copy, or null when nothing waited.
+    /// </returns>
+    private (uint Clipboard, bool? EarlierCopied) ReplaceWaiting(uint clipboardSequence)
     {
-        if (waitingDraft == null) return clipboardSequence;
+        if (waitingDraft == null) return (clipboardSequence, null);
         StopWaiting("ReturnReplaced", recover: true);
-        if (!fallbackCopied) return clipboardSequence;
+        if (!fallbackCopied) return (clipboardSequence, false);
         fallbackCopied = false;
-        return ClipboardSequence();
+        return (ClipboardSequence(), true);
+    }
+
+    // The small window shows one message at a time, and one about the new draft comes first.
+    private void TellAboutEarlierDraft(bool copied, bool notice)
+    {
+        StatusDetail.Text += copied ? " Your earlier draft stopped waiting. It is on the clipboard now." : " Your earlier draft stopped waiting. History has it, unless history was paused.";
+        if (notice) ShowRetainedDraftNotice(RetainedDraftNotice.Select(false, copied, false, false, false, "ReturnReplaced"));
     }
 
     private void LookForReturn()
@@ -112,6 +110,7 @@ public partial class MainWindow
         if (waitingDraft is not { BringBack: null } waiting || processing || preparing || recorder != null) return;
         // An edited, replaced or already inserted draft belongs to the owner again.
         if (!StillWaiting(waiting)) { StopWaiting(); return; }
+        if (KeyInFront(waiting) is { } key && returnCheck.IsCompleted) { waiting.KeyLookedAt = key; returnCheck = CheckReturnAsync(waiting, afterKey: true); return; }
         switch (waiting.Wait.Observe(ReadReturn(waiting)))
         {
             case ReturnStep.WindowClosed: StopWaiting("ReturnWindowClosed", recover: true, notice: true); break;
@@ -127,6 +126,18 @@ public partial class MainWindow
     private ReturnReading ReadReturn(WaitingDraft waiting) => new(insertion.Now, insertion.IsWindowOpen(waiting.Target),
         insertion.IsForegroundWindow(waiting.Target), insertion.FocusEpoch, insertion.FocusChangedAt, insertion.LastPressAt());
 
+    // With a copy on the clipboard, the owner may paste the draft by hand and send it within a
+    // second. So a key in the box counts at once. The key that led there is older than the focus.
+    private long? KeyInFront(WaitingDraft waiting) => waiting.CopiedAt is { } copiedAt && insertion.LastCommandAt is var key &&
+        key > Math.Max(waiting.KeyLookedAt, Math.Max(copiedAt, insertion.FocusChangedAt)) && insertion.IsForegroundWindow(waiting.Target) ? key : null;
+
+    // A message takes the place of the waiting notice. That one comes back with the next look.
+    private void CloseMessage()
+    {
+        if (waitingDraft is not { BringBack: null, Inserting: false } || !barPreview.IsEnabled) return;
+        barPreview.Stop(); overlay.Hide();
+    }
+
     private void AnnounceWaiting(WaitingDraft waiting)
     {
         // Another message may use the small window for a moment. This one comes back after it.
@@ -136,21 +147,23 @@ public partial class MainWindow
         overlay.ShowFor(waiting.Target.Window);
     }
 
-    private async Task CheckReturnAsync(WaitingDraft waiting)
+    private async Task CheckReturnAsync(WaitingDraft waiting, bool afterKey = false)
     {
-        // When every draft also goes to the clipboard, the owner may have pasted this one by
-        // hand. Then the box holds it, or a key was pressed there, for example to send it.
-        var maybePasted = preferences.CopyToClipboard;
-        var typedThere = insertion.LastKeyAt > Math.Max(insertion.FocusChangedAt, waiting.Wait.StartedAt);
         // A slow app must not freeze Sona, so the look at its window runs elsewhere.
-        var field = await Task.Run(() =>
+        var (field, maybePasted) = await Task.Run(() =>
         {
-            var found = FindReturnField(waiting);
-            maybePasted &= found != null && (typedThere || insertion.AlreadyHolds(found, waiting.Text));
-            return found;
+            try
+            {
+                if (FindReturnField(waiting) is not { } found) return (null, false);
+                // Pasted by hand, the draft is still in the box, or a key there has sent it.
+                if (waiting.CopiedAt != null && (afterKey || insertion.AlreadyHolds(found, waiting.Text))) return (found, true);
+                return (insertion.HasSelection(found) ? null : found, false);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException) { return ((DraftTarget?)null, false); }
         });
         if (!ReferenceEquals(waitingDraft, waiting) || waiting.BringBack != null || processing || preparing || recorder != null) return;
         if (maybePasted) { StopWaiting("ReturnMaybePasted", notice: true); return; }
+        if (afterKey) return;
         if (field == null) { waiting.Wait.NotProven(insertion.Now); AnnounceWaiting(waiting); return; }
         if (Undisturbed(waiting, field)) await (operation = InsertOnReturnAsync(waiting, field));
     }
@@ -159,17 +172,11 @@ public partial class MainWindow
     private bool Undisturbed(WaitingDraft waiting, DraftTarget field) => field.FocusEpoch == insertion.FocusEpoch &&
         StillWaiting(waiting) && waiting.Wait.Observe(ReadReturn(waiting)) == ReturnStep.Check;
 
-    // The same box in the same window, on the same page, with nothing selected or moving.
-    private DraftTarget? FindReturnField(WaitingDraft waiting)
-    {
-        try
-        {
-            return ReadDestinationCapture() is { Status: TargetCaptureStatus.Ready, Target: { } field } &&
-                Insertion.SameFieldIdentity(waiting.Target, field) && insertion.ReadPlace(field) == waiting.Place &&
-                !insertion.HasSelection(field) && insertion.FocusEpoch == field.FocusEpoch ? field : null;
-        }
-        catch (Exception error) when (error is not OutOfMemoryException) { return null; }
-    }
+    // The same box in the same window, on the same page, and nothing moving.
+    private DraftTarget? FindReturnField(WaitingDraft waiting) =>
+        ReadDestinationCapture() is { Status: TargetCaptureStatus.Ready, Target: { } field } &&
+        Insertion.SameFieldIdentity(waiting.Target, field) && insertion.ReadPlace(field) == waiting.Place &&
+        insertion.FocusEpoch == field.FocusEpoch ? field : null;
 
     private async Task InsertOnReturnAsync(WaitingDraft waiting, DraftTarget field)
     {

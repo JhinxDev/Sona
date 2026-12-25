@@ -37,12 +37,14 @@ public sealed class Hotkeys : IDisposable
     private long admissionEpoch;
     private int admitsHold = 1;
     private int disposed;
-    private long lastPressAt;
+    private long lastPressAt, lastCommandAt;
     /// <summary>
     /// When a key last went to the app in front. Only the time, never which key. A modifier
     /// alone changes nothing there, and an Enter that Sona keeps for itself never arrives.
     /// </summary>
     internal long LastPressAt => Interlocked.Read(ref lastPressAt);
+    /// <summary>The same without plain typing, which can neither open another chat nor paste.</summary>
+    internal long LastCommandAt => Interlocked.Read(ref lastCommandAt);
     private const uint ResetMessage = 0x8001;
     private const uint BaselineMessage = 0x8002;
     private const uint ReconcileMessage = 0x8003;
@@ -121,11 +123,13 @@ public sealed class Hotkeys : IDisposable
     private nint OnKey(int code, nint message, nint data)
     {
         if (code >= 0 && Volatile.Read(ref disposed) == 0 && (message == 0x100 || message == 0x101 || message == 0x104 || message == 0x105) &&
-            TakeKey(Marshal.ReadInt32(data), message == 0x100 || message == 0x104, (Marshal.ReadInt32(data, 8) & 0x10) != 0)) return 1;
+            TakeKey(Marshal.ReadInt32(data), message == 0x100 || message == 0x104, (Marshal.ReadInt32(data, 8) & 0x10) != 0,
+                withModifier: Held(0x11) || Held(0x12) || Held(0x5B) || Held(0x5C))) return 1;
         return CallNextHookEx(keyboardHook, code, message, data);
     }
+    /// <param name="withModifier">Ctrl, Alt or a Windows key is down.</param>
     /// <returns>True when Sona keeps the key for itself.</returns>
-    internal bool TakeKey(int key, bool pressed, bool injected)
+    internal bool TakeKey(int key, bool pressed, bool injected, bool withModifier)
     {
         var completing = awaitingResult?.Invoke() == true;
         if (pressed && key is (0x11 or 0xA2 or 0xA3 or 0x5B or 0x5C) &&
@@ -137,11 +141,18 @@ public sealed class Hotkeys : IDisposable
         var submitFocusEpoch = key == 0x0D && (gesture.PendingSubmit || Interlocked.Read(ref activeGeneration) != 0 && !activeIsHold || completing)
             ? readSubmitFocusEpoch?.Invoke() : null;
         var change = gesture.Key(key, pressed, Now, injected, toggleMode(), submitFocusEpoch.HasValue, completing);
-        if (pressed && !change.Suppress && key is not (>= 0x10 and <= 0x12 or >= 0xA0 and <= 0xA5 or 0x5B or 0x5C)) Interlocked.Exchange(ref lastPressAt, Environment.TickCount64);
+        if (pressed && !change.Suppress && key is not (>= 0x10 and <= 0x12 or >= 0xA0 and <= 0xA5 or 0x5B or 0x5C))
+        {
+            Interlocked.Exchange(ref lastPressAt, Environment.TickCount64);
+            if (withModifier || !Types(key)) Interlocked.Exchange(ref lastCommandAt, Environment.TickCount64);
+        }
         // Capture the focus stamp with this key event, without calling UI Automation on the hook thread.
         if (change.Action == HoldAction.QueueSend) queueResultSend?.Invoke(); else Dispatch(change, submitFocusEpoch);
         return change.Suppress;
     }
+    // Letters, digits, signs, space and Backspace, also from the number pad, an input method or another typing tool.
+    private static bool Types(int key) => key is 0x08 or 0x20 or >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A or >= 0x60 and <= 0x6F
+        or >= 0xBA and <= 0xC0 or >= 0xDB and <= 0xDF or 0xE2 or 0xE5 or 0xE7;
     private void Dispatch(HoldChange change, long? submitFocusEpoch = null)
     {
         if (change.Action == HoldAction.None) return;

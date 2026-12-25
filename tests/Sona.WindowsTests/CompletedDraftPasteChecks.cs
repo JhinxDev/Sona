@@ -250,12 +250,12 @@ internal static class CompletedDraftPasteChecks
         // after a click or key. Here time only passes while Sona itself pauses.
         bool clicked = false, page = true; long now = 1_000_000, keyAt = 0; var paused = 0; var looks = 0;
         insertion.ClickedForTests = () => { var was = clicked; clicked = false; return was; };
-        insertion.KeyPressedAt = () => keyAt; insertion.ClockForTests = () => now;
-        async Task<bool> PasteOnPage(FakePaste next, bool submit = false, Func<bool>? samePage = null)
+        insertion.CommandPressedAt = () => keyAt; insertion.ClockForTests = () => now;
+        async Task<bool> PasteOnPage(FakePaste next, bool submit = false, Func<bool>? samePage = null, long? copiedAt = null)
         {
             page = true; paused = looks = 0; insertion.PasteTransportForTests = transport = next;
             var also = next.OnDelay; next.OnDelay = ms => { now += ms; if (next.Saves == 0) paused += ms; also?.Invoke(ms); };
-            return (await insertion.PasteAsync(target, "complete draft", submit, samePage: samePage ?? (() => page))).Inserted;
+            return (await insertion.PasteAsync(target, "complete draft", submit, samePage: samePage ?? (() => page), copiedAt: copiedAt)).Inserted;
         }
         Check(await PasteOnPage(new(), submit: true) && transport.Pastes == 1 && transport.Enters == 1 && paused == 0 && !insertion.LastRefusedBeforeInput, "On the right page the paste starts at once");
         clicked = true;
@@ -263,13 +263,21 @@ internal static class CompletedDraftPasteChecks
         keyAt = now - 200;
         Check(await PasteOnPage(new()) && transport.Pastes == 1 && paused == 300, "A key gets the same time, counted from when it was pressed");
         clicked = true;
-        Check(!await PasteOnPage(new() { OnDelay = _ => page = false }) && transport.Sets == 0 && transport.Pastes == 0 && insertion.LastRefusedBeforeInput, "Another page that opens during this pause refuses the paste");
+        Check(!await PasteOnPage(new() { OnDelay = _ => page = false }) && transport.Sets == 0 && transport.Pastes == 0 && insertion.LastRefusedBeforeInput && insertion.LastPageChanged, "Another page that opens during this pause refuses the paste, and Sona knows why");
+        keyAt = now - 200;
+        Check(await PasteOnPage(new(), submit: true, copiedAt: now - 100) && transport.Pastes == 1 && transport.Enters == 1, "A key from before the draft was copied does not matter");
+        clicked = true;
+        Check(!await PasteOnPage(new() { OnDelay = _ => { if (paused == 250) keyAt = now; } }, copiedAt: now) && transport.Sets == 0 && transport.Pastes == 0 && insertion.LastRefusedBeforeInput && !insertion.LastPageChanged, "A key after the draft was copied may have pasted it, so it does not go in again");
+        now += 5_000;
         insertion.ClickedForTests = () => true;
         Check(!await PasteOnPage(new()) && transport.Pastes == 0 && paused == 1_000 && insertion.LastRefusedBeforeInput, "A mouse button that stays down refuses the paste after a second");
         insertion.ClickedForTests = null;
         Check(!await PasteOnPage(new() { OnDelay = _ => keyAt = now }) && transport.Pastes == 0 && paused == 1_000 && insertion.LastRefusedBeforeInput, "Typing that goes on for a second refuses the paste too");
         now += 5_000;
         insertion.ClickedForTests = () => { var was = clicked; clicked = false; return was; };
+        current = target with { RuntimeId = [99] };
+        Check(!await PasteOnPage(new(), samePage: () => false) && !insertion.LastPageChanged, "Without the focus in the box, it is the focus that changed and not the page");
+        current = target;
         Check(!await PasteOnPage(new() { BeforePasteRead = () => page = false }, submit: true) && transport.Sets == 0 && transport.Pastes == 0 && transport.Enters == 0 && insertion.LastRefusedBeforeInput, "Another page in the same box refuses before the clipboard is touched");
         foreach (var press in new Action[] { () => clicked = true, () => keyAt = ++now })
         {
@@ -293,7 +301,7 @@ internal static class CompletedDraftPasteChecks
         transport = new() { OnStage = () => { clicked = true; keyAt = ++now; }, OnDelay = ms => { now += ms; if (transport.Saves == 0) paused += ms; } }; insertion.PasteTransportForTests = transport;
         await insertion.PasteAsync(target, "complete draft", true);
         Check(transport.Pastes == 1 && transport.Enters == 1 && paused == 0 && clicked, "Without a known page nothing changes, nothing pauses and no mouse button is read");
-        insertion.ClickedForTests = null; insertion.KeyPressedAt = null; insertion.ClockForTests = null;
+        insertion.ClickedForTests = null; insertion.CommandPressedAt = null; insertion.ClockForTests = null;
         return count;
     }
     private sealed class FakePaste : ICompletedDraftTransport

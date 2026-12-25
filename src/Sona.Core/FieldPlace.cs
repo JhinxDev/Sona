@@ -15,6 +15,8 @@ public readonly record struct FieldPage(string? Address, string? Title);
 public sealed partial record FieldPlace
 {
     private static readonly byte[] Key = RandomNumberGenerator.GetBytes(32);
+    /// <summary>Nobody can tell on which page something started. No page is ever equal to this.</summary>
+    public static FieldPlace Unclear { get; } = new("");
     private string Code { get; }
     private FieldPlace(string code) => Code = code;
 
@@ -22,8 +24,7 @@ public sealed partial record FieldPlace
     /// <returns>Null when no web address shows which page is open.</returns>
     public static FieldPlace? From(IReadOnlyList<FieldPage> pages, string? fieldName)
     {
-        // The outermost web page is the one the owner sees in the window or tab.
-        var shown = pages.LastOrDefault(page => WebAddress(page.Address) != null);
+        var shown = ShownPage(pages);
         if (WebAddress(shown.Address) is not { } uri) return null;
         // An empty "#" at the end is still the same page.
         var parts = pages.Select(page => (page.Address ?? "").TrimEnd('#')).ToList();
@@ -40,7 +41,14 @@ public sealed partial record FieldPlace
         return new(Convert.ToHexString(HMACSHA256.HashData(Key, Encoding.UTF8.GetBytes(text))));
     }
 
+    /// <summary>Only the web page itself, for a start outside any text box.</summary>
+    /// <param name="pages">Every document around the focus, nearest first.</param>
+    public static FieldPlace? FromPage(IReadOnlyList<FieldPage> pages) => From([ShownPage(pages)], null);
+
     public override string ToString() => nameof(FieldPlace);
+
+    // The outermost web page is the one the owner sees in the window or tab.
+    private static FieldPage ShownPage(IReadOnlyList<FieldPage> pages) => pages.LastOrDefault(page => WebAddress(page.Address) != null);
 
     private static Uri? WebAddress(string? address) =>
         Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && uri.Host.Length > 0 ? uri : null;

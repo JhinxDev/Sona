@@ -23,7 +23,7 @@ internal static class InsertionChecks
         Check(!(await insertion.InsertAsync(null, "test")).Inserted, "Hover without focused field never sends");
         Check(!(await insertion.InsertAsync(target, "test\nsubmit")).Inserted && sends == 1, "No line break submission or clipboard transport");
         var clicked = false; insertion.ClickedForTests = () => { var was = clicked; clicked = false; return was; }; current = target;
-        long now = 1_000_000, keyAt = 0; insertion.KeyPressedAt = () => keyAt; insertion.ClockForTests = () => now;
+        long now = Environment.TickCount64 + 60_000, keyAt = 0; insertion.CommandPressedAt = () => keyAt; insertion.ClockForTests = () => now;
         insertion.PasteTransportForTests = new EnterDeliveryFixture.FakeDelivery { OnDelay = milliseconds => now += milliseconds };
         async Task<long> PauseAsync() { var start = now; await insertion.InsertAsync(target, "test", samePage: () => true); return now - start; }
         Check(await PauseAsync() == 0 && sends == 2, "On the right page the text goes in at once");
@@ -31,7 +31,10 @@ internal static class InsertionChecks
         Check(await PauseAsync() == 500 && sends == 3, "A click gets half a second to take effect, then the text goes in");
         Check(!(await insertion.InsertAsync(target, "test", samePage: () => false)).Inserted && sends == 3 && insertion.LastRefusedBeforeInput, "Another page in the same field refuses input");
         Check(!(await insertion.InsertAsync(target, "test", samePage: () => clicked = true)).Inserted && sends == 3 && insertion.LastRefusedBeforeInput, "A click at the last moment refuses input");
-        Check(!(await insertion.InsertAsync(target, "test", samePage: () => { keyAt = now; return true; })).Inserted && sends == 3 && insertion.LastRefusedBeforeInput, "A key at the last moment refuses input");
+        Check(!(await insertion.InsertAsync(target, "test", samePage: () => { keyAt = now; return true; })).Inserted && sends == 3 && insertion.LastRefusedBeforeInput && !insertion.LastPageChanged, "A key at the last moment refuses input");
+        keyAt = now; now += 5_000;
+        Check(!(await insertion.InsertAsync(target, "test", samePage: () => true, copiedAt: keyAt - 1)).Inserted && sends == 3 && insertion.LastRefusedBeforeInput, "A key after the draft was copied may have pasted it, so it is not typed as well");
+        Check((await insertion.InsertAsync(target, "test", samePage: () => true, copiedAt: keyAt)).Inserted && sends-- == 4, "A key from before the copy does not matter");
         clicked = true;
         Check((await insertion.InsertAsync(target, "test")).Inserted && sends == 4 && clicked && !insertion.LastRefusedBeforeInput, "Without a known page nothing changes and no mouse button is read");
         passed += TargetCaptureChecks.Run();

@@ -108,6 +108,11 @@ internal static class RetainedNoticeFixture
                         Verify(false, true, false, false, false, "Draft copied", "Ctrl+V in the intended field.");
                         Verify(false, true, false, false, false, "Draft copied", "Focus a text field, then Ctrl+V.", "NoCapturedField");
                         Verify(false, true, false, false, false, "Draft copied", "Focus changed. Ctrl+V to paste.", "FocusChanged");
+                        Verify(false, true, false, false, false, "Draft copied", "Page changed. Ctrl+V to paste.", "PageChanged");
+                        Verify(false, true, false, false, false, "Draft copied", "Page unclear. Ctrl+V to paste.", "PageUnclear");
+                        Verify(false, false, false, false, false, "Draft ready", "Page changed. Open to review.", "PageChanged");
+                        Verify(false, false, false, false, false, "Draft ready", "Page unclear. Open to review.", "PageUnclear");
+                        Verify(false, false, false, false, false, "Check the draft", "Look before pasting again.", "MaybePasted");
                         Verify(false, true, false, false, false, "Draft copied", "Stopped waiting. Ctrl+V to paste.", "ReturnTimedOut");
                         Verify(false, true, false, false, false, "Draft copied", "Window closed. Ctrl+V to paste.", "ReturnWindowClosed");
                         Verify(false, true, false, false, false, "Draft copied", "The earlier one. Ctrl+V to paste.", "ReturnReplaced");
