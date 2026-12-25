@@ -280,10 +280,23 @@ public partial class Overlay : Window
         UpdateTranscript("", "");
         Update(title, hint);
         NoticeTitle.Text = title; NoticeHint.Text = hint;
+        DescribeDismiss("Dismiss notice", "Dismiss draft notice");
         retainedNotice = true; SetDisplay(display);
     }
 
-    private void DismissNotice_Click(object sender, RoutedEventArgs e) => Hide();
+    public void UpdateWaitingNotice(string title, string hint)
+    {
+        UpdateRetainedNotice(title, hint);
+        DescribeDismiss("Stop waiting", "Stop waiting and keep the draft in Sona");
+    }
+    private void DescribeDismiss(string tip, string name)
+    {
+        NoticeDismiss.ToolTip = tip;
+        System.Windows.Automation.AutomationProperties.SetName(NoticeDismiss, name);
+    }
+
+    public event Action? NoticeDismissed;
+    private void DismissNotice_Click(object sender, RoutedEventArgs e) { Hide(); NoticeDismissed?.Invoke(); }
 
     private void Animate(object? sender, EventArgs e)
     {

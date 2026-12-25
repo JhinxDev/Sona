@@ -2,6 +2,11 @@
 
 Historical repair record. For the current whole-draft paste, optional explicit
 Enter-to-send gesture and saved-draft behavior, see [Personalization](PERSONALIZATION.md).
+Since then, Sona also compares the page, so a draft stays out of
+[another chat in the same text box](ENTER-DELIVERY.md#only-the-chat-where-you-started).
+An optional setting lets a finished draft
+[wait for its text box](ENTER-DELIVERY.md#a-draft-that-waits-for-its-text-box)
+after you left it. With the setting off, the rules below still apply.
 
 The October 15 wave covers recording, draft review, insertion recovery, theme
 persistence and cancellation/history ownership. It does not claim that the

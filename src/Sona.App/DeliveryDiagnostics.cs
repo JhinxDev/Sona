@@ -10,17 +10,18 @@ internal sealed record DeliveryObservation(DateTimeOffset ObservedAt, string Out
     bool PasteRequested, string PasteReadback, int? CaptureControlTypeId, int? CaptureAttempts,
     string? PasteCaptureRejection, int PasteCaptureGaps, bool EnterTargetReconfirmed, bool ClipboardRestorationFailed, string ClipboardStatus,
     string DeliveryRoute, bool UnicodeAttempted, bool UnicodeConfirmed, string DeliveryReadback, string? ClipboardFailureCode,
-    string? ClipboardUnsupportedFormat = null);
+    string? ClipboardUnsupportedFormat = null, bool OnReturn = false);
 
 public partial class MainWindow
 {
     private DeliveryObservation? lastDelivery;
     private DeliveryObservation? lastRetainedDelivery;
-    private void ObserveDelivery(DictationSession current, bool retainOnly, bool pasteAttempted, bool stoppedByEnter)
+    private void ObserveDelivery(DictationSession current, bool retainOnly, bool pasteAttempted, bool stoppedByEnter, bool waits = false, bool onReturn = false, string? keptOut = null)
     {
         var requested = submitOnComplete || pendingSubmission.IsRequested;
         var outcome = current.State == SessionState.Cancelled ? "Cancelled"
             : current.State == SessionState.Failed ? "Failed"
+            : waits ? "WaitingForReturn"
             : retainOnly ? recordingInterrupted ? "InterruptedRetained" : "LimitRetained"
             : liveDraft?.ManuallyEdited == true ? "ManualEditRetained"
             : target == null ? "NoCapturedField"
@@ -31,6 +32,7 @@ public partial class MainWindow
             : pasteAttempted && insertion.LastPasteConfirmed && requested ? "PasteConfirmedSendWithheld"
             : pasteAttempted && insertion.LastPasteConfirmed ? "PasteConfirmed"
             : destinationContext.DestinationChanged ? "FocusChanged"
+            : keptOut != null ? keptOut
             : pasteAttempted && current.State == SessionState.Inserted ? "PasteUnconfirmed"
             : pasteAttempted ? "InsertionRefused"
             : current.State == SessionState.Inserted ? "Inserted"
@@ -52,9 +54,9 @@ public partial class MainWindow
             pasteAttempted && insertion.LastUnicodeAttempted, pasteAttempted && insertion.LastUnicodeConfirmed,
             pasteAttempted ? insertion.LastPasteReadback.ToString() : "NotRequested",
             pasteAttempted ? insertion.LastClipboardFailureCode : null,
-            pasteAttempted ? insertion.LastClipboardUnsupportedFormat : null);
+            pasteAttempted ? insertion.LastClipboardUnsupportedFormat : null, onReturn);
         if ((preferences.AutoInsert || requested) && outcome is
-            ("NoCapturedField" or "FocusChanged" or "InsertionRefused" or "PasteUnconfirmed" or "PasteConfirmedSendWithheld" or "UnicodeUnconfirmed" or "UnicodeConfirmedSendWithheld"))
+            ("NoCapturedField" or "FocusChanged" or "PageChanged" or "PageUnclear" or "MaybePasted" or "InsertionRefused" or "PasteUnconfirmed" or "PasteConfirmedSendWithheld" or "UnicodeUnconfirmed" or "UnicodeConfirmedSendWithheld"))
             lastRetainedDelivery = lastDelivery;
     }
 }

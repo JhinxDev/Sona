@@ -1,3 +1,23 @@
+## Page check and waiting drafts
+
+- Sona keeps every draft out of [another chat in the same text
+  box](ENTER-DELIVERY.md#only-the-chat-where-you-started). `lastDelivery` and
+  `lastRetainedDelivery` then report `PageChanged` (another page at the end),
+  `PageUnclear` (Sona could not tell on which page the dictation started) or
+  `MaybePasted` (a key was pressed after the draft had been copied, so it may already
+  be in the box). There is no setting for this.
+- `settings.patch` and MCP `sona_settings_patch` accept `insertOnReturn` (boolean,
+  default false). It has an effect only while `autoInsert` is on.
+- `status` adds `waitingForReturn`. While a draft waits, `state` is `busy`, so an
+  upgrade does not restart Sona and lose the wait.
+- `lastDelivery` and `lastRetainedDelivery` add `onReturn`, true for an insertion after
+  a wait. New outcomes are `WaitingForReturn`, `ReturnTimedOut`, `ReturnWindowClosed`,
+  `ReturnMaybePasted` (the owner may have pasted it by hand), `ReturnReplaced` (another
+  recording took its place) and `ReturnStopped`. Page addresses and titles are never
+  part of a status.
+- Agents can neither start nor end a wait, except by turning `insertOnReturn` or
+  `autoInsert` off.
+
 ## 0.7.0 agent and diagnostic updates
 
 - `settings.patch` and MCP `sona_settings_patch` add `cleanupMode` (`Always` or
@@ -162,7 +182,7 @@ It defaults off for new installations and is enabled for the owner on request.
 Supported settings: `language`, `engine`, `model`, `modelIdleMinutes`, `theme`,
 `recordingDisplay`, `shortcutMode`, `style`, `cleanupEnabled`, `cleanupMode`, `cleanupTone`,
 `cleanupEngine`, `cleanupIdleMinutes`,
-`device`, `soundEffects`, `liveTranscription`, `pasteCompletedDraft`, `enterToSend`, `autoInsert`, `copyOnInsertionFailure`, `copyToClipboard`, `closeToTray`, `protectionEnabled`, `silenceIncoming`,
+`device`, `soundEffects`, `liveTranscription`, `pasteCompletedDraft`, `enterToSend`, `autoInsert`, `insertOnReturn`, `copyOnInsertionFailure`, `copyToClipboard`, `closeToTray`, `protectionEnabled`, `silenceIncoming`,
 `protectionReleaseDelayMs`, `protectionShortcut`, `watchedApps`. Credential setup, transcript/history
 export and microphone capture are intentionally outside this API. A same-user
 agent is trusted to make the requested local settings changes; this interface

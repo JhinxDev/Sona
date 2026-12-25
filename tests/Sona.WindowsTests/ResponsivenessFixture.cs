@@ -178,7 +178,9 @@ internal static class ResponsivenessFixture
                     Check(paste.Enters==0 && paste.Clipboard=="owner copy during recognition","Copy made during recognition is restored after a failed send");
                                         destination=new DraftTarget(12345,Environment.ProcessId,[1,2,3],0);paste=new FakeDelivery();insertion.PasteTransportForTests=paste;
                     var pasteGate=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);paste.OnDelay=_=>pasteGate.Task;
-                    window.RecognitionForTests=(_,_)=>Task.FromResult("A late queued complete draft.");input=new Capture();await window.BeginForTestsAsync();input.Emit(pcm);stopping=window.StopForTestsAsync();await Task.Delay(10);
+                    window.RecognitionForTests=(_,_)=>Task.FromResult("A late queued complete draft.");input=new Capture();await window.BeginForTestsAsync();input.Emit(pcm);stopping=window.StopForTestsAsync();
+                    // The first look at the page comes before the paste, and a busy computer needs a moment for it.
+                    for(var i=0;i<500 && paste.Pastes==0;i++)await Task.Delay(10);
                     Check(pendingIntent.IsOpen && paste.Pastes==1 && paste.Enters==0,"Enter remains intercepted until complete paste verification finishes");
                     pendingIntent.TryRequest();pasteGate.SetResult();await stopping;
                     Check(paste.Enters==1 && paste.Payload=="A late queued complete draft.","Enter during paste verification also sends the complete draft exactly once");

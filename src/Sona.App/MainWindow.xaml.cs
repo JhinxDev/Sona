@@ -80,7 +80,7 @@ public partial class MainWindow : Window
         TranscriptionEngine.SelectedIndex = preferences.Engine == "FastCpu" ? 1 : 0;
         DraftStyle.SelectedIndex = preferences.Style == "Verbatim" ? 1 : preferences.Style == "Notes" ? 2 : 0;
         SoundEffects.IsChecked = preferences.SoundEffects; PasteCompletedDraft.IsChecked = preferences.PasteCompletedDraft; EnterToSend.IsChecked = preferences.EnterToSend; enterToSendEnabled = preferences.EnterToSend ? 1 : 0;
-        LiveTranscription.IsChecked = preferences.LiveTranscription; AutoInsert.IsChecked = preferences.AutoInsert; CopyToClipboard.IsChecked = preferences.CopyToClipboard; CopyOnInsertionFailure.IsChecked = preferences.CopyOnInsertionFailure; CheckUpdates.IsChecked = preferences.CheckForUpdates; CloseToTray.IsChecked = preferences.CloseToTray; StartWithWindows.IsChecked = preferences.Startup;
+        LiveTranscription.IsChecked = preferences.LiveTranscription; AutoInsert.IsChecked = preferences.AutoInsert; InsertOnReturn.IsChecked = preferences.InsertOnReturn; CopyToClipboard.IsChecked = preferences.CopyToClipboard; CopyOnInsertionFailure.IsChecked = preferences.CopyOnInsertionFailure; CheckUpdates.IsChecked = preferences.CheckForUpdates; CloseToTray.IsChecked = preferences.CloseToTray; StartWithWindows.IsChecked = preferences.Startup;
         ShortcutMode.SelectedIndex = preferences.ShortcutMode == "Toggle" ? 1 : 0; KeepHistory.IsChecked = preferences.KeepHistory;
         shortcutToggleMode = preferences.ShortcutMode == "Toggle" ? 1 : 0; LoadHistory();
         ModelStatus.Text = transcriber.Available ? "Installed local runtime is ready." : "Run setup-runtime.ps1 to install the local runtime.";
@@ -90,14 +90,16 @@ public partial class MainWindow : Window
         InitializeAppearance(); InitializeCleanup();
         InitializeAppModes(); InitializeOnboarding();
         overlay.QuickCleanupRequested += CycleQuickCleanup; RefreshQuickCleanup();
-        overlay.ReviewRequested += OpenDraftFromOverlay; overlay.StopRequested += StartStop; overlay.CancelRequested += RequestCancel;
+        overlay.ReviewRequested += OpenDraftFromOverlay; overlay.StopRequested += StartStop; overlay.CancelRequested += RequestCancel; overlay.NoticeDismissed += () => StopWaiting();
+        returnTimer.Tick += (_, _) => LookForReturn();
+        foreach (var text in new[] { Draft, Original, CleanedSuggestion }) DataObject.AddCopyingHandler(text, (_, _) => OwnerCopies());
         barPreview.Tick += (_, _) => { barPreview.Stop(); if (recorder == null && !processing && !insertionTestHolding) overlay.Hide(); };
         if (!transcriber.Available) { Status.Text = "Finish setting up Sona"; StatusDetail.Text = "The local speech runtime is not installed. See Build and run in the README, then choose a model in Dictation Models."; }
         SourceInitialized += (_, _) => InitializeRuntime();
         timer.Tick += (_, _) => RecordingTick();
         SystemEvents.PowerModeChanged += PowerChanged;
         SystemEvents.SessionSwitch += SessionChanged;
-        Closed += (_, _) => { StopMicTest(); SystemEvents.PowerModeChanged -= PowerChanged; SystemEvents.SessionSwitch -= SessionChanged; protectionTimer.Stop(); Cancel(); windowClosed = true; _ = agentServer?.DisposeAsync(); agentServer = null; soundFeedback.Dispose(); activeApplication?.Dispose(); escape.Dispose(); hotkeys?.Dispose(); insertion.Dispose(); overlay.Close(); livePolling?.Dispose(); tray?.Dispose(); cancellation?.Dispose(); cancellation = null; };
+        Closed += (_, _) => { StopMicTest(); SystemEvents.PowerModeChanged -= PowerChanged; SystemEvents.SessionSwitch -= SessionChanged; protectionTimer.Stop(); StopEverything(); windowClosed = true; _ = agentServer?.DisposeAsync(); agentServer = null; soundFeedback.Dispose(); activeApplication?.Dispose(); escape.Dispose(); hotkeys?.Dispose(); insertion.Dispose(); overlay.Close(); livePolling?.Dispose(); tray?.Dispose(); cancellation?.Dispose(); cancellation = null; };
         Loaded += (_, _) => { if (!arguments.Contains("--start-hidden") && !arguments.Contains("--start-minimized")) _ = PlayFeedbackAsync(FeedbackCue.Open); };
         Closing += ClosingWindow;
         Pages.SelectionChanged += Pages_SelectionChanged;
@@ -126,7 +128,7 @@ public partial class MainWindow : Window
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { SettingsResult.Text = ex.Message; }
             InitializeProtection();
             modelIdleTimer.Start(); modelPreparation = WarmAllSelectedAsync();
-            try { hotkeys = new Hotkeys(new WindowInteropHelper(this).Handle, BeginShortcutAsync, FinishShortcut, RequestCancel, () => { if (!processing) operation = InsertReadyAsync(); }, () => Volatile.Read(ref shortcutToggleMode) == 1 && !Volatile.Read(ref preparedInsertionTest), FinishAndSendShortcut, ReadSubmitFocusEpoch, () => pendingSubmission.IsOpen, () => pendingSubmission.TryRequest()); ShortcutStatus.Text = "Ctrl + Win listener is ready. " + hotkeys.LegacyWarning; }
+            try { hotkeys = new Hotkeys(new WindowInteropHelper(this).Handle, BeginShortcutAsync, FinishShortcut, RequestCancel, () => { if (!processing) operation = InsertReadyAsync(); }, () => Volatile.Read(ref shortcutToggleMode) == 1 && !Volatile.Read(ref preparedInsertionTest), FinishAndSendShortcut, ReadSubmitFocusEpoch, () => pendingSubmission.IsOpen, () => pendingSubmission.TryRequest()); insertion.KeyPressedAt = () => hotkeys.LastPressAt; insertion.CommandPressedAt = () => hotkeys.LastCommandAt; ShortcutStatus.Text = "Ctrl + Win listener is ready. " + hotkeys.LegacyWarning; }
             catch (IOException ex) { Status.Text = "Shortcut unavailable"; StatusDetail.Text = ex.Message; ShortcutStatus.Text = ex.Message; }
             tray = new System.Windows.Forms.NotifyIcon { Text = "Sona local dictation", Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application, Visible = true };
             var menu = new System.Windows.Forms.ContextMenuStrip();
@@ -146,7 +148,8 @@ public partial class MainWindow : Window
     }
     private void ApplyActiveApplication(ActiveApplication app)
     {
-        destinationContext.Observe(app); ObserveRecentApp(app.Name); SetValue(ActiveAppNamePropertyKey, app.Name); overlay.UpdateTarget(destinationContext.Label); overlay.UpdateAppIcon(destinationContext.Icon);
+        destinationContext.Observe(app); ObserveRecentApp(app.Name); SetValue(ActiveAppNamePropertyKey, app.Name);
+        if (waitingDraft is null or { BringBack: not null }) ShowDestination();
     }
     private async Task<bool> BeginShortcutAsync(bool hold)
     {
@@ -225,10 +228,11 @@ public partial class MainWindow : Window
         if (transcriber.CleanupPending) { const string msg = "A temporary recording still needs cleanup. Use Quit to retry before recording again."; ReportError(msg); NotifyTrayErrorIfHidden("Sona needs attention", msg); return false; }
         if (transcriber.ResidentCleanupPending) { const string msg = "The previous model still needs cleanup. Use Unload now before recording again."; StatusDetail.Text = msg; NotifyTrayErrorIfHidden("Sona needs attention", msg); return false; }
         if (!transcriber.AvailableFor(preferences)) { const string msg = "Install the selected local engine before recording."; ReportError(msg); NotifyTrayErrorIfHidden("Sona needs attention", msg); return false; }
+        SetWaitingAside();
         cancellation?.Dispose(); cancellation = new(); submitOnComplete = false; recordingLimitReached = recordingInterrupted = false; fallbackCopied = false; pendingSubmission.Complete();
         // Own preparation before the first asynchronous readiness wait. A late
         // capture cannot install a destination into a cancelled or newer session.
-        target = null; recordingCapture = null; recordingWindow = insertion.CaptureRecordingWindow(); destinationContext.End();
+        target = null; startPage = new(false); recordingCapture = null; recordingWindow = insertion.CaptureRecordingWindow(); destinationContext.End();
         ResetSessionMode();
         ResetModelLoadTracking();
         StopMicTest();
@@ -251,7 +255,7 @@ public partial class MainWindow : Window
             var acquired = await CaptureRecordingDestinationAsync(Admitted, captureToken);
             captureToken.ThrowIfCancellationRequested();
             if (!Admitted()) throw new OperationCanceledException(captureToken);
-            recordingCapture = acquired; target = acquired.Target;
+            recordingCapture = acquired; target = acquired.Target; ReadStartPage();
             ResolveSessionMode(target);
             activeApplication?.Refresh(); destinationContext.Begin(target, Insertion.AppName(target), target != null && activeApplication?.Current?.Window == target.Window && activeApplication.Current.ProcessId == target.OwnerProcessId ? activeApplication.Current.Icon : null, recordingWindow?.Window ?? 0, recordingWindow?.OwnerProcessId ?? 0);
             overlay.UpdateTarget(destinationContext.Label); overlay.UpdateAppIcon(destinationContext.Icon);
@@ -308,6 +312,9 @@ public partial class MainWindow : Window
     private void StartStop() { if (!processing && session?.State == SessionState.Recording) { if (recorder == null) RequestCancel(); else operation = StopAsync(); } }
     private void RecordingTick()
     {
+        // Windows tells about a click only when asked. Asking now keeps its time right, also while Sona works on the text.
+        if (startPage.Place != null) insertion.CountClicks();
+        WatchStartPage();
         if (recorder is not { } active || processing) return;
         if (active.Elapsed >= RecordingLimits.MaximumSeconds || active.LimitReached)
         { submitOnComplete = false; operation = StopAsync(retainOnly: true); return; }
@@ -316,6 +323,7 @@ public partial class MainWindow : Window
         var loadStage = preferences.LiveTranscription ? GetModelLoadStage(ModelPurpose.Speech) : ModelLoadStage.None;
         var loadHint = LoadingHint(ModelPurpose.Speech, loadStage, TrackModelLoad(ModelPurpose.Speech, loadStage));
         overlay.Update("Listening", loadHint ?? hint, active.Elapsed, active.Level, showRecordingHint: loadStage != ModelLoadStage.None);
+        if (destinationContext.DraftWaits != DraftCanWait) ShowDestination();
         // Report a completed cold load once with its measured duration, then keep
         // the destination guidance for the rest of the recording.
         if (loadStage == ModelLoadStage.None && TakeLoadReadyNote(ModelPurpose.Speech) is { } ready)
@@ -335,7 +343,8 @@ public partial class MainWindow : Window
         recorder = null; livePolling?.Cancel();
         processing = true; pendingSubmission.Begin(!retainOnly && preferences.EnterToSend); RefreshQuickCleanup(); RefreshSettingsActions();
         var recoverySequence = ClipboardSequence(); var pasteAttempted = false; var historyAdded = false;
-        timer.Stop(); RecordButton.Content = "Record";
+        FieldPlace? waitsAt = null; long? copiedAt = null; string? keptOut = null; bool? earlierCopied = null;
+        RecordButton.Content = "Record";
         try
         {
             Status.Text = "Making your draft"; StatusDetail.Text = "Transcribing locally. Esc still cancels."; overlay.Update("Transcribing", "Esc cancels");
@@ -377,15 +386,18 @@ public partial class MainWindow : Window
             if (current.State == SessionState.Cancelled || !ReferenceEquals(current, session)) return;
             ShowFinalRaw(original);
             var cleanupResult = await PolishAsync(original, cancellation!.Token, settings: sessionDeliveryPreferences);
+            // A very short dictation can end before Sona knows on which page it started.
+            if (!startPage.Known) await Task.WhenAny(startPage.Reading, Task.Delay(PageReadLimit, cancellation.Token));
             cancellation.Token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(current, session) || current.State == SessionState.Cancelled) return;
             submitOnComplete |= pendingSubmission.IsRequested;
             if (!current.Complete(original, CompleteLiveDraft(original, cleanupResult.Text, cleanupResult.Applied))) { Render(current); Status.Text = "No draft to insert"; StatusDetail.Text = liveDraft?.ManuallyEdited == true ? "Your empty edit was kept. The original and cleanup suggestion remain available for review." : current.Error; stopFailureTitle = "No speech detected"; stopFailureDetail = StatusDetail.Text; return; }
+            (recoverySequence, earlierCopied) = ReplaceWaiting(recoverySequence);
             Render(current); AddHistory(current, persist: false); historyAdded = true; completedFeedback = FeedbackCue.Ready;
             var clipboardDetail = cleanupResult.Applied ? " Polished locally." : "";
             if (preferences.CopyToClipboard && !retainOnly)
             {
-                try { if (arguments.Contains("--test-ui") && ClipboardForTests != null) ClipboardForTests(current.Draft); else Clipboard.SetText(current.Draft); clipboardDetail += " Copied to clipboard."; }
+                try { CopyText(current.Draft); copiedAt = insertion.Now; clipboardDetail += " Copied to clipboard."; }
                 catch (COMException) { clipboardDetail += " Clipboard is busy; use Copy draft to retry."; }
             }
             activeApplication?.Refresh();
@@ -395,16 +407,14 @@ public partial class MainWindow : Window
                 if (!ReferenceEquals(current, session) || current.State == SessionState.Cancelled) return;
             }
             if (!retainOnly && (preferences.AutoInsert || submitOnComplete) && target == null && !destinationContext.WindowDeparted &&
-                liveDraft?.ManuallyEdited != true && insertion.IsRecordingWindowForeground(recordingWindow) &&
-                recordingCapture is ({ ControlTypeId: 50033 or 50032, Status: TargetCaptureStatus.UnsupportedControl or TargetCaptureStatus.FocusChanged }
-                    or { ControlTypeId: 50030, Status: TargetCaptureStatus.ReadOnlyField or TargetCaptureStatus.FocusChanged }))
+                liveDraft?.ManuallyEdited != true && insertion.IsRecordingWindowForeground(recordingWindow) && BoxMayShowLater)
             {
                 var lateCapture = ReadDestinationCapture();
                 if (!ReferenceEquals(current, session) || current.State == SessionState.Cancelled) return;
                 if (lateCapture.Target is { } lateTarget && lateCapture.Status == TargetCaptureStatus.Ready &&
                     recordingWindow != null && lateTarget.Window == recordingWindow.Window &&
                     lateTarget.OwnerProcessId == recordingWindow.OwnerProcessId &&
-                    lateCapture.FocusEpochAfter >= recordingCapture.FocusEpochAfter)
+                    lateCapture.FocusEpochAfter >= recordingCapture!.FocusEpochAfter)
                 {
                     target = lateTarget;
                     recordingCapture = lateCapture;
@@ -413,22 +423,30 @@ public partial class MainWindow : Window
                         recordingWindow.Window, recordingWindow.OwnerProcessId);
                 }
             }
+            // One text box can serve several chats, so the page has to be the one where the dictation started.
+            var place = retainOnly || target == null || liveDraft?.ManuallyEdited == true ? null : startPage.Final;
+            var mayWait = place != null && DraftCanWait;
             if (!retainOnly && (preferences.AutoInsert || submitOnComplete) && target != null && !destinationContext.DestinationChanged && liveDraft?.ManuallyEdited != true)
             {
                 overlay.Update("Preparing your draft", submitOnComplete ? "Insert, then Enter in the captured composer" : "Inserting the complete draft");
                 pasteAttempted = preferences.PasteCompletedDraft || submitOnComplete;
+                var field = target;
+                Func<bool>? samePage = place == null ? null : () => IsOnStartPage(field, place);
                 var result = pasteAttempted
-                    ? await insertion.PasteAsync(target, current.Draft, submitOnComplete, cancellation!.Token, keepOnFailure: preferences.CopyOnInsertionFailure, recoverySequence: recoverySequence, requestSubmission: () => { submitOnComplete |= pendingSubmission.IsRequested; return submitOnComplete; })
-                    : await insertion.InsertAsync(target, current.Draft, cancellation!.Token);
+                    ? await insertion.PasteAsync(target, current.Draft, submitOnComplete, cancellation!.Token, keepOnFailure: preferences.CopyOnInsertionFailure && !mayWait, recoverySequence: recoverySequence, requestSubmission: () => { submitOnComplete |= pendingSubmission.IsRequested; return submitOnComplete; }, samePage: samePage, copiedAt: copiedAt)
+                    : await insertion.InsertAsync(target, current.Draft, cancellation!.Token, samePage, copiedAt);
                 if (result.Inserted) { current.MarkInserted(); MarkHistoryInserted(persist: false); }
                 if (submitOnComplete && insertion.LastSubmissionAccepted) completedFeedback = FeedbackCue.Sent;
-                Status.Text = result.Inserted ? "Draft inserted" : "Draft ready"; StatusDetail.Text = result.Detail + clipboardDetail;
+                keptOut = WhyKeptOut(place, copiedAt);
+                Status.Text = result.Inserted ? "Draft inserted" : "Draft ready"; StatusDetail.Text = (ExplainKeptOut(keptOut) ?? result.Detail) + clipboardDetail;
                 if (pasteAttempted && insertion.LastClipboardRestorationFailed)
                     StatusDetail.Text += " Windows could not restore all previous clipboard content.";
             }
             else { Status.Text = "Draft ready"; StatusDetail.Text = (recordingInterrupted ? "The microphone was interrupted. Audio captured so far was recovered for review; nothing was pasted or sent." : retainOnly ? "The five-minute recording limit was reached. Your draft is ready for review; nothing was pasted or sent." : liveDraft?.ManuallyEdited == true ? "Your edits are protected. Review the final original and cleaned suggestion below." : target == null ? recordingCapture?.Detail ?? "The destination could not be captured. Your draft stays in Sona." : destinationContext.DestinationChanged ? "Focus changed. Your draft stayed in Sona instead of going into another field." : "Review it here, or copy it when you are ready.") + clipboardDetail; }
             DescribeSessionMode();
-            if (!retainOnly && !cancellation!.IsCancellationRequested && (preferences.AutoInsert || submitOnComplete) && liveDraft?.ManuallyEdited != true &&
+            if (mayWait && current.State == SessionState.Ready && (destinationContext.DestinationChanged || insertion.LastRefusedBeforeInput) && !MaybePasted(copiedAt) && !PageChangedByItself(target!, place!)) waitsAt = place;
+            if (pasteAttempted && mayWait) recoverySequence = OwnersClipboard(recoverySequence);
+            if (waitsAt == null && !retainOnly && !cancellation!.IsCancellationRequested && (preferences.AutoInsert || submitOnComplete) && liveDraft?.ManuallyEdited != true &&
                 (current.State == SessionState.Ready || pasteAttempted && (!(insertion.LastPasteConfirmed || insertion.LastUnicodeConfirmed) || submitOnComplete && !insertion.LastSubmissionAccepted)))
                 RecoverClipboard(current.Draft, recoverySequence, pasteAttempted, recordingCapture?.Status);
         }
@@ -447,20 +465,26 @@ public partial class MainWindow : Window
         finally
         {
             if (historyAdded) SaveHistory();
-            ObserveDelivery(current, retainOnly, pasteAttempted, stoppedByEnter);
-            pendingSubmission.Complete(); active.Dispose(); await ReleaseOwnProtectionAsync(); processing = false; RefreshQuickCleanup(); escape.Arm(false); hotkeys?.Recording(false); overlay.Hide(); destinationContext.End(); RefreshSettingsActions();
+            ObserveDelivery(current, retainOnly, pasteAttempted, stoppedByEnter, waits: waitsAt != null, keptOut: keptOut);
+            timer.Stop(); pendingSubmission.Complete(); active.Dispose(); await ReleaseOwnProtectionAsync(); processing = false; RefreshQuickCleanup(); escape.Arm(false); hotkeys?.Recording(false); overlay.Hide(); destinationContext.End(); RefreshSettingsActions();
             if (!shutdownPending && stopFailureDetail != null)
                 NotifyTrayErrorIfHidden(stopFailureTitle ?? "Dictation failed", stopFailureDetail);
-            if (!shutdownPending && current.State is SessionState.Ready or SessionState.Inserted &&
-                (current.State == SessionState.Ready || fallbackCopied ||
-                 lastDelivery is { PasteRequested: true, PasteConfirmed: false } or { Outcome: "PasteConfirmedSendWithheld" or "UnicodeUnconfirmed" or "UnicodeConfirmedSendWithheld" }))
-                ShowRetainedDraftNotice();
+            // No text came out of this recording, so an earlier draft goes on waiting.
+            if (BringWaitingBack() && current.State == SessionState.Cancelled) DescribeWaiting();
+            if (waitsAt != null && !shutdownPending && ReferenceEquals(session, current) && current.State == SessionState.Ready)
+                WaitForReturn(current, waitsAt, recoverySequence, copiedAt, stoppedByEnter);
+            else if (NeedsDraftNotice(current)) ShowRetainedDraftNotice();
+            if (earlierCopied is { } copied && !shutdownPending) TellAboutEarlierDraft(copied && ClipboardSequence() == OwnersClipboard(recoverySequence), notice: waitingDraft == null && !NeedsDraftNotice(current));
             if (completedFeedback.HasValue && current.State is SessionState.Ready or SessionState.Inserted) _ = PlayFeedbackAsync(completedFeedback.Value);
         }
     }
+    private bool NeedsDraftNotice(DictationSession current) => !shutdownPending && current.State is SessionState.Ready or SessionState.Inserted &&
+        (current.State == SessionState.Ready || fallbackCopied ||
+         lastDelivery is { PasteRequested: true, PasteConfirmed: false } or { Outcome: "PasteConfirmedSendWithheld" or "UnicodeUnconfirmed" or "UnicodeConfirmedSendWithheld" });
     private async Task InsertReadyAsync(DraftTarget? suppliedTarget = null)
     {
         if (shutdownPending || processing || recorder != null || session?.State != SessionState.Ready) { StatusDetail.Text = "Choose a new ready draft first. Already inserted drafts cannot be inserted twice."; return; }
+        StopWaiting();
         var current = session; var recoverySequence = ClipboardSequence();
         var capture = suppliedTarget == null ? CaptureDestination("ready-draft") : new TargetCaptureResult(suppliedTarget, TargetCaptureStatus.Ready);
         var destination = capture.Target;
@@ -496,7 +520,7 @@ public partial class MainWindow : Window
     }
     private async Task ReplayAsync(string path)
     {
-        ResetLiveReview(); RetainCurrentDraft(); historySelection = null;
+        StopWaiting(recover: true); ResetLiveReview(); RetainCurrentDraft(); historySelection = null;
         // Deterministic file test. Never captures a microphone or inserts into any destination.
         processing = true;
         RefreshSettingsActions();
@@ -522,9 +546,12 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidOperationException or NAudio.MmException or InvalidDataException) { ReportError(ex.Message); }
         finally { processing = false; escape.Arm(false); RefreshSettingsActions(); }
     }
+    /// <summary>For locking, sleep, quitting and unexpected errors. A waiting draft stops waiting too.</summary>
+    internal void StopEverything() { StopWaiting(recover: true); StopMicTest(); Cancel(); }
     private void Cancel()
     {
-        if (windowClosed) return;
+        // While a draft only waits, nothing runs that could be cancelled.
+        if (windowClosed || waitingDraft is { BringBack: null }) return;
         StopMicTest();
         barPreview.Stop();
         ResetSessionMode();
@@ -537,11 +564,14 @@ public partial class MainWindow : Window
         escape.Arm(false); hotkeys?.Recording(false); overlay.Hide(); RecordButton.Content = "Record";
         Status.Text = "Cancelled"; StatusDetail.Text = "Nothing was inserted.";
         if (liveDraft != null) DraftStage.Text = "Cancelled · review text retained";
+        if (!processing && BringWaitingBack()) DescribeWaiting();
         RefreshSettingsActions();
     }
     private void RequestCancel()
     {
         if (windowClosed) return;
+        // Nothing is being recorded while a draft waits. The X on another message only closes that message.
+        if (waitingDraft is { BringBack: null }) { Dispatcher.BeginInvoke(CloseMessage); return; }
         var cancelledSession = session; var cancelledSource = cancellation;
         Interlocked.Increment(ref cancellationRequestsPending);
         try { cancelledSource?.Cancel(); }
@@ -573,9 +603,9 @@ public partial class MainWindow : Window
             if (liveDraft != null && session?.State is SessionState.Recording or SessionState.Transcribing)
             { liveDraft.Edit(Draft.Text); DraftStage.Text = "Your edits protected"; }
         } UpdateDraftButtons(); UpdateDraftStats(); }
-    private void Copy_Click(object sender, RoutedEventArgs e) { try { Clipboard.SetText(Draft.Text); StatusDetail.Text = "Draft copied at your request."; } catch (System.Runtime.InteropServices.COMException) { StatusDetail.Text = "The clipboard is busy. Try again."; } }
+    private void Copy_Click(object sender, RoutedEventArgs e) { OwnerCopies(); try { CopyText(Draft.Text); StatusDetail.Text = "Draft copied at your request."; } catch (System.Runtime.InteropServices.COMException) { StatusDetail.Text = "The clipboard is busy. Try again."; } }
     private void Original_Click(object sender, RoutedEventArgs e) { Draft.Text = Original.Text; }
-    private void Clear_Click(object sender, RoutedEventArgs e) { Cancel(); ResetLiveReview(); session = null; historySelection = null; Draft.Clear(); Original.Clear(); UpdateDraftButtons(); UpdateDraftStats(); Status.Text = "Ready to dictate"; StatusDetail.Text = "Your draft was cleared. History is still available."; }
+    private void Clear_Click(object sender, RoutedEventArgs e) { StopWaiting(); Cancel(); ResetLiveReview(); session = null; historySelection = null; Draft.Clear(); Original.Clear(); UpdateDraftButtons(); UpdateDraftStats(); Status.Text = "Ready to dictate"; StatusDetail.Text = "Your draft was cleared. History is still available."; }
     private void NotifyTrayErrorIfHidden(string title, string detail)
     {
         if (!arguments.Contains("--test-ui") && (!IsVisible || WindowState == WindowState.Minimized))
@@ -588,8 +618,9 @@ public partial class MainWindow : Window
             return false;
         var reconfirmed = ReadDestinationCapture();
         if (!ReferenceEquals(current, session) || current.State == SessionState.Cancelled) return false;
+        // One box can serve several chats. Where Sona knows the page, the page has to match too.
         if (reconfirmed.Target is { } sameField && reconfirmed.Status == TargetCaptureStatus.Ready &&
-            destinationContext.TryReconfirmSameField(sameField))
+            (!startPage.Known || startPage.Place is not { } place || IsOnStartPage(sameField, place)) && destinationContext.TryReconfirmSameField(sameField))
         {
             target = sameField;
             recordingCapture = reconfirmed;
@@ -624,7 +655,7 @@ public partial class MainWindow : Window
             // unsaved form values into a later theme-only save or dictation.
             preferences.Language = next.Language; preferences.Engine = next.Engine; preferences.Style = next.Style; preferences.Device = next.Device;
             preferences.SoundEffects = next.SoundEffects; preferences.PasteCompletedDraft = next.PasteCompletedDraft; preferences.EnterToSend = next.EnterToSend; Volatile.Write(ref enterToSendEnabled, next.EnterToSend ? 1 : 0);
-            preferences.LiveTranscription = next.LiveTranscription; preferences.AutoInsert = next.AutoInsert; preferences.CopyToClipboard = next.CopyToClipboard; preferences.CopyOnInsertionFailure = next.CopyOnInsertionFailure; preferences.CheckForUpdates = next.CheckForUpdates; preferences.CloseToTray = next.CloseToTray; preferences.Startup = next.Startup;
+            preferences.LiveTranscription = next.LiveTranscription; preferences.AutoInsert = next.AutoInsert; preferences.InsertOnReturn = next.InsertOnReturn; preferences.CopyToClipboard = next.CopyToClipboard; preferences.CopyOnInsertionFailure = next.CopyOnInsertionFailure; preferences.CheckForUpdates = next.CheckForUpdates; preferences.CloseToTray = next.CloseToTray; preferences.Startup = next.Startup;
             preferences.ShortcutMode = next.ShortcutMode; preferences.KeepHistory = next.KeepHistory; preferences.Theme = next.Theme; preferences.RecordingDisplay = next.RecordingDisplay; preferences.ModelIdleMinutes = next.ModelIdleMinutes;
             preferences.CleanupEnabled = next.CleanupEnabled; preferences.CleanupMode = next.CleanupMode; preferences.CleanupTone = next.CleanupTone; preferences.CleanupEngine = next.CleanupEngine; preferences.CleanupIdleMinutes = next.CleanupIdleMinutes;
             preferences.CleanupModel = next.CleanupModel; preferences.CleanupInstructions = next.CleanupInstructions;
@@ -682,7 +713,7 @@ public partial class MainWindow : Window
     }
     private async Task QuitCoreAsync()
     {
-        shutdownPending = true; IsEnabled = false; StopMicTest(); Cancel();
+        shutdownPending = true; IsEnabled = false; StopEverything();
         modelLifetime.Cancel(); modelIdleTimer.Stop();
         try { await DrainForQuitAsync(liveOperation); }
         catch (TimeoutException) { ShowCleanupFailure("Waiting for live preview cleanup", "Try Quit again shortly."); return; }
@@ -739,7 +770,7 @@ public partial class MainWindow : Window
         if (tray != null && preferences.CloseToTray && !arguments.Contains("--test-ui")) { StopMicTest(); if (recorder != null || processing || insertionTestHolding || preparing) Cancel(); else { barPreview.Stop(); overlay.Hide(); } Dispatcher.BeginInvoke(Hide); }
         else RequestQuit();
     }
-    private void PowerChanged(object sender, PowerModeChangedEventArgs e) => Dispatcher.BeginInvoke(() => { if (e.Mode == PowerModes.Suspend) Cancel(); hotkeys?.ResetBaseline(); });
-    private void SessionChanged(object sender, SessionSwitchEventArgs e) => Dispatcher.BeginInvoke(() => { if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.RemoteDisconnect or SessionSwitchReason.ConsoleDisconnect) Cancel(); hotkeys?.ResetBaseline(); });
+    private void PowerChanged(object sender, PowerModeChangedEventArgs e) => Dispatcher.BeginInvoke(() => { if (e.Mode == PowerModes.Suspend) StopEverything(); hotkeys?.ResetBaseline(); });
+    private void SessionChanged(object sender, SessionSwitchEventArgs e) => Dispatcher.BeginInvoke(() => { if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.RemoteDisconnect or SessionSwitchReason.ConsoleDisconnect) StopEverything(); hotkeys?.ResetBaseline(); });
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(nint window, uint attribute, ref int value, int size);
 }

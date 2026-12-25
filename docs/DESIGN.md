@@ -1,3 +1,24 @@
+## December 25 waiting drafts
+
+Audio & typing gains one row under **Insert into the original field when it is still
+focused**: **If I left the field, insert when I come back**. It uses the existing row,
+switch and description styles and is dimmed while automatic insertion is off.
+
+During a recording the identity row says `Draft waits for <app>` instead of
+`Draft stays in Sona`. After the recording the retained notice keeps its size,
+material and position: title `Draft waiting`, hint `Go back to your text box. Waits
+up to 3 minutes.` Its X has the tooltip `Stop waiting`. New hints explain a wait that
+ended by itself: `Stopped waiting. Ctrl+V to paste.` and `Window closed. Ctrl+V to
+paste.`, or `Open to review.` without a recovery copy. If another recording ended the
+wait, the notice says `The earlier one. Ctrl+V to paste.` or `Another recording took its
+place.` No new colors, icons, sounds or fonts were introduced. Nothing takes the focus,
+and Sona never moves another window. [Behavior](ENTER-DELIVERY.md).
+
+The page check for every dictation adds two hints to the same notice: `Page changed.
+Ctrl+V to paste.` and `Page unclear. Ctrl+V to paste.`, or `Open to review.` without a
+recovery copy. Home explains each in one sentence. A draft that may already be in the
+text box uses the known notice `Check the draft` with `Look before pasting again.`
+
 ## November 13 reliability rework, 0.6.0
 
 The existing palette, typography, native layout and recording geometry remain.

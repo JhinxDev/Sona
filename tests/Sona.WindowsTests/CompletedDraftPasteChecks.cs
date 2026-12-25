@@ -225,6 +225,8 @@ internal static class CompletedDraftPasteChecks
         var packets = Insertion.UnicodePacketsForTests(packetText);
         Check(packets.Length == packetText.Length * 2 && packets.Select((packet, index) => packet.Key == 0 && packet.Scan == packetText[index / 2] && packet.Flags == (index % 2 == 0 ? 4u : 6u)).All(value => value),
             "Unicode fallback constructs one exact UTF-16 down/up batch with no virtual navigation or Enter keys");
+        Check(Insertion.PasteKeysForTests().Select(key => (key.Key, key.Flags)).SequenceEqual(new (ushort, uint)[] { (0x11, 0), (0x56, 0), (0x56, 2), (0x11, 2) }) && Insertion.PasteKeysForTests().Concat(packets).All(key => key.Extra == Hotkeys.OwnKey),
+            "Sona presses Ctrl+V once and marks every key of its own");
         current = target with { FocusEpoch = 99 };
         transport = new() { UnsupportedReadback = true }; insertion.PasteTransportForTests = transport;
         result = await insertion.PasteAsync(target, "focus epoch guard", true);
@@ -245,6 +247,70 @@ internal static class CompletedDraftPasteChecks
         await insertion.PasteAsync(target, "different field during settle", true);
         Check(transport.Pastes == 1 && transport.Enters == 0, "Moving to a different field during unreadable settle withholds Enter");
         current = target;
+
+        // An app can open another chat in the same box without moving focus, a moment
+        // after a click or key. Here time only passes while Sona itself pauses.
+        bool clicked = false, page = true; long now = 1_000_000, keyAt = 0; var paused = 0; var looks = 0;
+        insertion.ClickedForTests = () => { var was = clicked; clicked = false; return (was, false); };
+        insertion.CommandPressedAt = () => keyAt; insertion.ClockForTests = () => now;
+        async Task<bool> PasteOnPage(FakePaste next, bool submit = false, Func<bool>? samePage = null, long? copiedAt = null)
+        {
+            page = true; paused = looks = 0; insertion.PasteTransportForTests = transport = next;
+            var also = next.OnDelay; next.OnDelay = ms => { now += ms; if (next.Saves == 0) paused += ms; also?.Invoke(ms); };
+            return (await insertion.PasteAsync(target, "complete draft", submit, samePage: samePage ?? (() => page), copiedAt: copiedAt)).Inserted;
+        }
+        Check(await PasteOnPage(new(), submit: true) && transport.Pastes == 1 && transport.Enters == 1 && paused == 0 && !insertion.LastRefusedBeforeInput, "On the right page the paste starts at once");
+        clicked = true;
+        Check(await PasteOnPage(new(), submit: true) && transport.Pastes == 1 && transport.Enters == 1 && paused == 500, "A click gets half a second to take effect, then the draft goes in");
+        keyAt = now - 200;
+        Check(await PasteOnPage(new()) && transport.Pastes == 1 && paused == 300, "A key gets the same time, counted from when it was pressed");
+        clicked = true;
+        Check(!await PasteOnPage(new() { OnDelay = _ => page = false }) && transport.Sets == 0 && transport.Pastes == 0 && insertion.LastRefusedBeforeInput && insertion.LastPageChanged, "Another page that opens during this pause refuses the paste, and Sona knows why");
+        keyAt = now - 200;
+        Check(await PasteOnPage(new(), submit: true, copiedAt: now - 100) && transport.Pastes == 1 && transport.Enters == 1, "A key from before the draft was copied does not matter");
+        clicked = true;
+        Check(!await PasteOnPage(new() { OnDelay = _ => { if (paused == 250) keyAt = now; } }, copiedAt: now) && transport.Sets == 0 && transport.Pastes == 0 && insertion.LastRefusedBeforeInput && !insertion.LastPageChanged, "A key after the draft was copied may have pasted it, so it does not go in again");
+        now += 5_000;
+        insertion.ClickedForTests = () => (true, false);
+        Check(!await PasteOnPage(new()) && transport.Pastes == 0 && paused == 1_000 && insertion.LastRefusedBeforeInput, "A mouse button that stays down refuses the paste after a second");
+        insertion.ClickedForTests = null;
+        Check(!await PasteOnPage(new() { OnDelay = _ => keyAt = now }) && transport.Pastes == 0 && paused == 1_000 && insertion.LastRefusedBeforeInput, "Typing that goes on for a second refuses the paste too");
+        now += 5_000;
+        insertion.ClickedForTests = () => { var was = clicked; clicked = false; return (was, false); };
+        current = target with { RuntimeId = [99] };
+        Check(!await PasteOnPage(new(), samePage: () => false) && !insertion.LastPageChanged, "Without the focus in the box, it is the focus that changed and not the page");
+        current = target;
+        Check(!await PasteOnPage(new() { BeforePasteRead = () => page = false }, submit: true) && transport.Sets == 0 && transport.Pastes == 0 && transport.Enters == 0 && insertion.LastRefusedBeforeInput, "Another page in the same box refuses before the clipboard is touched");
+        foreach (var press in new Action[] { () => clicked = true, () => keyAt = ++now })
+        {
+            Check(!await PasteOnPage(new() { BeforePasteRead = press }) && transport.Sets == 0 && transport.Pastes == 0 && insertion.LastRefusedBeforeInput, "A click or key while Sona prepares the paste refuses it");
+            Check(!await PasteOnPage(new() { OnStage = press }) && transport.Sets == 1 && transport.Pastes == 0 && transport.Restores == 1 && insertion.LastRefusedBeforeInput && insertion.LastClipboardStatus == "Restored", "A click or key right before the paste refuses it and restores the clipboard");
+        }
+        Check(insertion.LastClipboardRestored == (1u, transport.Sequence), "A stopped attempt tells which clipboard numbers are its own");
+        Check(!await PasteOnPage(new() { OnStage = () => clicked = true, NewCopyAtRestore = true }) && insertion.LastClipboardRestored == null, "A copy that the owner makes during the attempt is not one of them");
+        modifiers = true;
+        Check(!await PasteOnPage(new() { OnDelay = _ => { if (modifiers) clicked = true; else page = false; modifiers = false; } }) && transport.Pastes == 0 && insertion.LastRefusedBeforeInput, "A click while a key is still held gets the same time");
+        foreach (var direct in new[] { false, true })
+            Check(!await PasteOnPage(direct ? new() { RejectCapture = true, UnicodeAccepted = uint.MaxValue } : new(), samePage: () => ++looks < 2) && looks == 2 && transport.Pastes == 0 && transport.UnicodeCalls == 0 && insertion.LastRefusedBeforeInput, "The page is read once more right before the text goes in");
+        Check(insertion.LastClipboardRestored == null, "Without a clipboard change there are no such numbers");
+        Check(await PasteOnPage(new() { AfterPaste = () => keyAt = ++now }, submit: true) && transport.Pastes == 1 && transport.Enters == 1, "Keys that another program makes of Sona's Ctrl+V are not the owner's");
+        foreach (var (unreadable, direct) in new[] { (false, false), (true, false), (false, true) })
+        {
+            Action? after = null;
+            FakePaste Next(Action? press = null) { after = press; return new() { UnsupportedReadback = unreadable, RejectCapture = direct, UnicodeAccepted = uint.MaxValue, OnDelay = _ => { if (transport.Pastes + transport.UnicodeCalls > 0) after?.Invoke(); } }; }
+            Check(await PasteOnPage(Next(), submit: true) && transport.Pastes + transport.UnicodeCalls == 1 && transport.Enters == 1, "With no other key or click, Enter follows");
+            Check(await PasteOnPage(Next(() => keyAt = now), submit: true) && transport.Pastes + transport.UnicodeCalls == 1 && transport.Enters == 0, "A shortcut after the draft went in withholds Enter, because it can open another chat a moment later");
+        }
+        foreach (var unreadable in new[] { false, true })
+        {
+            Check(await PasteOnPage(new() { UnsupportedReadback = unreadable, AfterPaste = () => page = false }, submit: true) && transport.Pastes == 1 && transport.Enters == 0 && !insertion.LastRefusedBeforeInput, "Another page after the paste withholds Enter");
+            Check(await PasteOnPage(new() { UnsupportedReadback = unreadable, AfterPaste = () => clicked = true }, submit: true) && transport.Pastes == 1 && transport.Enters == 0, "A click after the paste withholds Enter");
+        }
+        clicked = true; keyAt = now; paused = 0;
+        transport = new() { OnStage = () => { clicked = true; keyAt = ++now; }, OnDelay = ms => { now += ms; if (transport.Saves == 0) paused += ms; } }; insertion.PasteTransportForTests = transport;
+        await insertion.PasteAsync(target, "complete draft", true);
+        Check(transport.Pastes == 1 && transport.Enters == 1 && paused == 0 && clicked, "Without a known page nothing changes, nothing pauses and no mouse button is read");
+        insertion.ClickedForTests = null; insertion.CommandPressedAt = null; insertion.ClockForTests = null;
         return count;
     }
     private sealed class FakePaste : ICompletedDraftTransport
@@ -255,11 +321,11 @@ internal static class CompletedDraftPasteChecks
         public string Payload = ""; public bool UnsupportedReadback, Partial, StaleValue, NewCopyAtRestore, StagePartial, RestorePartial, MaterializeOnCapture, RejectCapture;
         public string? DocumentBefore, DocumentAfter, DocumentFinal, RejectUnsupportedFormat;
         private int documentReadsAfterPaste;
-        public Action? AfterPaste, BeforePasteRead, OnCaptureFailure, AfterUnicode;
+        public Action? AfterPaste, BeforePasteRead, OnCaptureFailure, AfterUnicode, OnStage;
         public Action<int>? OnDelay;
         public string? LastClipboardUnsupportedFormat => RejectCapture ? RejectUnsupportedFormat : null;
         public object SaveClipboard() { Saves++; if (RejectCapture) { OnCaptureFailure?.Invoke(); throw new System.Runtime.InteropServices.ExternalException("Clipboard contains a format that cannot be safely preserved."); } if (MaterializeOnCapture) Sequence++; return "private prior formats"; }
-        public ClipboardChange SetClipboard(object? previous, string text) { Sets++; Payload = text; return new(StagePartial ? ClipboardChangeStatus.FailedOwnedPartial : ClipboardChangeStatus.Staged, ++Sequence); }
+        public ClipboardChange SetClipboard(object? previous, string text) { Sets++; OnStage?.Invoke(); Payload = text; return new(StagePartial ? ClipboardChangeStatus.FailedOwnedPartial : ClipboardChangeStatus.Staged, ++Sequence); }
         public uint ClipboardSequence => Sequence;
         public ClipboardChange RestoreClipboard(object? previous, uint expectedSequence)
         {

@@ -59,8 +59,15 @@ if ($LASTEXITCODE -ne 0) { throw 'Isolated responsiveness regressions failed' }
 $taskEnterEvidence = New-TempEvidenceDir 'sona-enter-delivery-'
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --enter-delivery-fixture $taskEnterEvidence
 if ($LASTEXITCODE -ne 0) { throw 'Isolated Enter delivery regressions failed' }
+$taskReturnEvidence = New-TempEvidenceDir 'sona-insert-on-return-'
+& "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --insert-on-return-fixture $taskReturnEvidence
+if ($LASTEXITCODE -ne 0) { throw 'Waiting draft regressions failed' }
+& "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --return-reader-checks
+if ($LASTEXITCODE -ne 0) { throw 'Waiting draft reader regressions failed' }
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --completed-paste-fixture
 if ($LASTEXITCODE -ne 0) { throw 'Completed-paste verification regressions failed' }
+& "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --insertion-fixture
+if ($LASTEXITCODE -ne 0) { throw 'Direct typing regressions failed' }
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --owned-clipboard-checks
 if ($LASTEXITCODE -ne 0) { throw 'Clipboard ownership regressions failed' }
 $taskPersonalEvidence = New-TempEvidenceDir 'sona-personalization-'

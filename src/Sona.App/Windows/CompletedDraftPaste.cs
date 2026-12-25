@@ -42,12 +42,15 @@ public sealed partial class Insertion
     internal bool LastClipboardRestorationFailed { get; private set; }
     internal string LastClipboardStatus { get; private set; } = "NotUsed";
     internal uint LastDraftClipboardSequence { get; private set; }
+    /// <summary>The clipboard numbers around an attempt that put everything back.</summary>
+    internal (uint Before, uint After)? LastClipboardRestored { get; private set; }
     internal ICompletedDraftTransport? PasteTransportForTests { get; set; }
-    public async Task<(bool Inserted, string Detail)> PasteAsync(DraftTarget? target, string text, bool submit, CancellationToken cancellation = default, bool keepOnFailure = false, uint? recoverySequence = null, Func<bool>? requestSubmission = null)
+    public async Task<(bool Inserted, string Detail)> PasteAsync(DraftTarget? target, string text, bool submit, CancellationToken cancellation = default, bool keepOnFailure = false, uint? recoverySequence = null, Func<bool>? requestSubmission = null, Func<bool>? samePage = null, long? copiedAt = null)
     {
-        LastSubmissionAccepted = LastPasteConfirmed = LastDraftOnClipboard = LastClipboardRestorationFailed = false;
+        LastSubmissionAccepted = LastPasteConfirmed = LastDraftOnClipboard = LastClipboardRestorationFailed = LastRefusedBeforeInput = LastPageChanged = false;
         LastPasteReadback = PasteReadback.NotRequested;
         LastClipboardStatus = "NotUsed";
+        LastClipboardRestored = null;
         LastDeliveryRoute = "None";
         LastUnicodeAttempted = LastUnicodeConfirmed = false;
         LastClipboardFailureCode = null;
@@ -58,8 +61,14 @@ public sealed partial class Insertion
             return (false, "No supported draft or focused composer. Your text stays in Sona.");
         var transport = PasteTransportForTests ?? new NativeDraftTransport();
         for (var i = 0; i < 40 && (ModifiersDown() || transport.EnterHeld); i++) await transport.Delay(20);
+        // Where the page is known, it has to match, and a click or a key that can open another chat
+        // starts over from here on. A draft that is already on the clipboard could be pasted by
+        // hand during the pause.
+        var settled = samePage == null ? default : await LetPageSettleAsync(transport.Delay);
+        bool Pressing() => samePage != null && (Presses() != settled || LastCommandAt > copiedAt) || ModifiersDown();
+        bool OtherPage() => ShowsOtherPage(target, samePage);
         cancellation.ThrowIfCancellationRequested();
-        if (ModifiersDown() || transport.EnterHeld) return (false, "Release the held keys. Your draft stays in Sona.");
+        if (ModifiersDown() || transport.EnterHeld) return RefuseBeforeInput("Release the held keys. Your draft stays in Sona.");
         var captured = CapturePasteTarget(target);
         for (var attempt = 0; attempt < 3 && CanWaitForPasteTarget(target, captured, afterPaste: false); attempt++)
         {
@@ -70,8 +79,8 @@ public sealed partial class Insertion
             captured = CapturePasteTarget(target);
         }
         if (ModifiersDown() || transport.EnterHeld || !Same(target, captured.Target))
-            return (false, "Focus or held keys changed. Your draft stays in Sona.");
-        object? previous = null; uint sequence = 0; bool changed = false, pasted = false, confirmed = false, allowRecovery = false, unicode = false;
+            return RefuseBeforeInput("Focus or held keys changed. Your draft stays in Sona.");
+        object? previous = null; uint sequence = 0, capturedAt = 0; bool changed = false, pasted = false, confirmed = false, allowRecovery = false, unicode = false;
         try
         {
             LastClipboardStatus = "Capturing";
@@ -90,19 +99,19 @@ public sealed partial class Insertion
             // sequence while our capture owns the lock. Use that snapshot's
             // final sequence, then reject any change after it was captured.
             var initialSequence = unicode ? 0 : transport.SavedClipboardSequence(previous);
-            if (!unicode) LastClipboardStatus = "Captured";
-            allowRecovery = !unicode && keepOnFailure && (!recoverySequence.HasValue || transport.SavedClipboardInitialSequence(previous) == recoverySequence.Value);
+            if (!unicode) { LastClipboardStatus = "Captured"; capturedAt = transport.SavedClipboardInitialSequence(previous); }
+            allowRecovery = !unicode && keepOnFailure && (!recoverySequence.HasValue || capturedAt == recoverySequence.Value);
             var before = transport.ReadText(target);
             var documentBefore = transport.ReadDocumentText(target);
             cancellation.ThrowIfCancellationRequested();
-            if (!Same(target, CapturePasteTarget(target).Target) || ModifiersDown() || transport.EnterHeld || !unicode && transport.ClipboardSequence != initialSequence) return (false, "Focus, keys or clipboard changed before insertion. Your draft stays in Sona.");
+            if (OtherPage() || !Same(target, CapturePasteTarget(target).Target) || Pressing() || transport.EnterHeld || !unicode && transport.ClipboardSequence != initialSequence) return RefuseBeforeInput("Focus, keys or clipboard changed before insertion. Your draft stays in Sona.");
             if (unicode)
             {
                 // Capture/readback can pump messages. Recheck immediately before
                 // the ONE Unicode batch; no navigation/Return/Tab packets exist.
                 cancellation.ThrowIfCancellationRequested();
-                if (!Same(target, CapturePasteTarget(target).Target) || ModifiersDown() || transport.EnterHeld || cancellation.IsCancellationRequested)
-                    return (false, "Focus or keys changed before insertion. Your draft stays in Sona.");
+                if (OtherPage() || !Same(target, CapturePasteTarget(target).Target) || Pressing() || transport.EnterHeld || cancellation.IsCancellationRequested)
+                    return RefuseBeforeInput("Focus or keys changed before insertion. Your draft stays in Sona.");
                 LastUnicodeAttempted = true;
                 LastDeliveryRoute = "UnicodeBatch";
                 var accepted = transport.Unicode(text);
@@ -122,8 +131,8 @@ public sealed partial class Insertion
                     allowRecovery = false;
                     return (false, "Clipboard could not be safely prepared. Your complete draft stays in Sona.");
                 }
-                if (!Same(target, CapturePasteTarget(target).Target) || ModifiersDown() || transport.ClipboardSequence != sequence || cancellation.IsCancellationRequested)
-                    return (false, "Paste cancelled because focus, keys or clipboard changed. Your draft stays in Sona.");
+                if (OtherPage() || !Same(target, CapturePasteTarget(target).Target) || Pressing() || transport.ClipboardSequence != sequence || cancellation.IsCancellationRequested)
+                    return RefuseBeforeInput("Paste cancelled because focus, keys or clipboard changed. Your draft stays in Sona.");
                 // Exactly one paste gesture, never per-character typing or retries.
                 LastDeliveryRoute = "ClipboardPaste";
                 LastPasteReadback = PasteReadback.GestureRejected;
@@ -132,6 +141,8 @@ public sealed partial class Insertion
                     : "Windows did not accept the full paste shortcut. Check the destination before retrying.");
                 pasted = true;
             }
+            // Sona's own keys do not count, but another program may have turned them into its own.
+            settled.CommandAt = LastCommandAt; copiedAt = null;
             string? confirmedText = null;
             var readbackInterrupted = false;
             var readbackMixed = false;
@@ -197,7 +208,7 @@ public sealed partial class Insertion
             {
                 await transport.Delay(180);
                 var submitCapture = CapturePasteTarget(target);
-                if (!cancellation.IsCancellationRequested && !ModifiersDown() && !transport.EnterHeld && transport.ClipboardSequence == sequence &&
+                if (!OtherPage() && !cancellation.IsCancellationRequested && !Pressing() && !transport.EnterHeld && transport.ClipboardSequence == sequence &&
                     submitCapture.Target is { } sameComposer && Same(target, sameComposer) && IsForegroundWindow(sameComposer))
                 {
                     LastSubmissionAccepted = transport.Enter();
@@ -207,14 +218,14 @@ public sealed partial class Insertion
                 }
                 return (true, "Draft pasted, but Enter was withheld because composer focus or keys changed.");
             }
-            if (!confirmed || cancellation.IsCancellationRequested || !Same(target, CapturePasteTarget(target).Target) || ModifiersDown() || transport.EnterHeld || !unicode && transport.ClipboardSequence != sequence)
+            if (!confirmed || OtherPage() || cancellation.IsCancellationRequested || !Same(target, CapturePasteTarget(target).Target) || Pressing() || transport.EnterHeld || !unicode && transport.ClipboardSequence != sequence)
                 return (true, "Text insertion was requested, but sending was withheld because the full draft, focus or key state could not be confirmed. Review the composer and press Enter yourself.");
             // Re-read immediately before Return. No old or partial draft is sent.
             var documentConfirmed = LastPasteReadback == PasteReadback.DocumentConfirmed;
             var final = documentConfirmed ? transport.ReadDocumentText(target) : transport.ReadText(target);
             var finalValue = documentConfirmed && before != null ? transport.ReadText(target) : null;
             var conflictingValue = TextChanged(before, finalValue) && !ConfirmsCompleteInsertion(before!, finalValue!, text);
-            if (final == null || NormalizePasted(final) != confirmedText || conflictingValue || !Same(target, CapturePasteTarget(target).Target) || ModifiersDown() || transport.EnterHeld || !unicode && transport.ClipboardSequence != sequence || cancellation.IsCancellationRequested)
+            if (final == null || NormalizePasted(final) != confirmedText || conflictingValue || !Same(target, CapturePasteTarget(target).Target) || Pressing() || transport.EnterHeld || !unicode && transport.ClipboardSequence != sequence || cancellation.IsCancellationRequested)
                 return (true, "Composer verification changed. Nothing was submitted by Sona.");
             LastSubmissionAccepted = transport.Enter();
             return LastSubmissionAccepted ? (true, "Complete draft inserted, then Enter sent once to the same composer.") : (true, "Draft inserted. Windows did not confirm the complete Enter keystroke. Submission may have occurred; check the composer before retrying.");
@@ -240,7 +251,11 @@ public sealed partial class Insertion
                     {
                         var restored = transport.RestoreClipboard(previous, sequence);
                         if (restored.Status is ClipboardChangeStatus.Restored or ClipboardChangeStatus.OwnershipChanged)
-                        { LastClipboardRestorationFailed = false; LastClipboardStatus = restored.Status.ToString(); break; }
+                        {
+                            LastClipboardRestorationFailed = false; LastClipboardStatus = restored.Status.ToString();
+                            if (restored.Status == ClipboardChangeStatus.Restored) LastClipboardRestored = (capturedAt, restored.Sequence);
+                            break;
+                        }
                         if (restored.Status == ClipboardChangeStatus.FailedOwnedPartial) sequence = restored.Sequence;
                         LastClipboardRestorationFailed = true;
                         LastClipboardStatus = "RestorationFailed";
@@ -337,10 +352,11 @@ public sealed partial class Insertion
         public ClipboardChange RestoreClipboard(object? previous, uint expectedSequence) => clipboard.Restore((OwnedClipboard.Snapshot)previous!, expectedSequence);
         public bool EnterHeld => (GetAsyncKeyState(0x0D) & 0x8000) != 0;
         public Task Delay(int milliseconds) => Task.Delay(milliseconds);
-        public bool Paste() => SendKeys([Key(0x11), Key(0x56), Key(0x56, true), Key(0x11, true)]);
+        internal static Input[] PasteKeys => [Key(0x11), Key(0x56), Key(0x56, true), Key(0x11, true)];
+        public bool Paste() => SendKeys(PasteKeys);
         public uint Unicode(string text) => SendUnicodeBatch(text);
         public bool Enter() => SendKeys([Key(0x0D), Key(0x0D, true)]);
-        private static Input Key(ushort key, bool up = false) => new() { Type = 1, Data = new Union { Keyboard = new Keyboard { Key = key, Flags = up ? 2u : 0u } } };
+        private static Input Key(ushort key, bool up = false) => OwnKey(key, 0, up ? 2u : 0u);
         private static bool SendKeys(Input[] keys)
         {
             var sent = SendInput((uint)keys.Length, keys, Marshal.SizeOf<Input>());
