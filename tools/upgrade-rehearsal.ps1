@@ -7,7 +7,7 @@ New-Item -ItemType Directory -Path $OutputRoot|Out-Null
 Set-Content -LiteralPath (Join-Path $OutputRoot '.sona-rehearsal') -Value 'synthetic only; no production profile'
 $taskRepo=Split-Path $PSScriptRoot -Parent
 $taskRuntime=if($env:SONA_RUNTIME){$env:SONA_RUNTIME}else{'E:\DevelopmentTools\local-dictation'}
-. (Join-Path $PSScriptRoot 'resolve-sona-window.ps1')
+. (Join-Path $PSScriptRoot 'quiet-sona-window.ps1')
 $taskPriorData=$env:SONA_DATA;$env:SONA_DATA=Join-Path $OutputRoot 'profile'
 $taskProductionAgent=Join-Path $env:LOCALAPPDATA 'Programs\Sona\current\sona-agent.exe'
 $taskProductionBefore=(& $taskProductionAgent status)-join "`n"
@@ -19,14 +19,14 @@ $taskMenu=Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Sona.lnk
 $taskChecks=[Collections.Generic.List[string]]::new()
 function Proof([bool]$Value,[string]$Name){if(!$Value){throw $Name};$taskChecks.Add($Name)}
 function ScopedProcess{ return @(Get-Process -Name Sona -ErrorAction SilentlyContinue|Where-Object{$_.Path-and$_.Path.StartsWith((Join-Path $OutputRoot 'Programs\Sona')+'\',[StringComparison]::OrdinalIgnoreCase)}) }
-function Root($Process){for($taskTry=0;$taskTry-lt100;$taskTry++){if($Process.HasExited){throw 'Isolated process exited early'};$hwnd=Get-SonaMainWindowHandle $Process.Id;if($hwnd-ne[IntPtr]::Zero){return [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)};Start-Sleep -Milliseconds 50};throw 'Isolated window unavailable'}
+function Root($Process){for($taskTry=0;$taskTry-lt100;$taskTry++){if($Process.HasExited){throw 'Isolated process exited early'};$hwnd=Get-SonaMainWindowHandle $Process.Id;if($hwnd-ne[IntPtr]::Zero){[void](Open-SonaWindowQuietly $Process.Id);return [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)};Start-Sleep -Milliseconds 50};throw 'Isolated window unavailable'}
 function Field($Window,[string]$Id){return $Window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty,$Id))}
 function ReadField($Window,[string]$Id){
     $taskField=$null;for($taskFieldTry=0;$taskFieldTry-lt40;$taskFieldTry++){$taskField=Field $Window $Id;if($taskField){break};Start-Sleep -Milliseconds 50}
-    if(!$taskField-and$Id-eq'Original'){$taskExpanders=$Window.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Original transcript'));foreach($taskExpander in $taskExpanders){$taskPattern=$null;if($taskExpander.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$taskPattern)){$taskPattern.Expand();break}};$taskField=Field $Window $Id}
+    if(!$taskField-and$Id-eq'Original'){Use-SonaControl $Window 'Original transcript' Expand -ByName;$taskField=Field $Window $Id}
     if(!$taskField){throw "Synthetic field unavailable: $Id"};return $taskField.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
 }
-function SelectPage($Window,[string]$Id){(Field $Window $Id).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()}
+function SelectPage($Window,[string]$Id){Use-SonaControl $Window $Id Select}
 function Recovery($Path){$taskBytes=[Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($Path),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser);try{return ([Text.Encoding]::UTF8.GetString($taskBytes)|ConvertFrom-Json)}finally{[Array]::Clear($taskBytes,0,$taskBytes.Length)}}
 function PrivateLaunch([string]$Path,[string]$Payload){$taskInfo=[Diagnostics.ProcessStartInfo]::new($Path);$taskInfo.UseShellExecute=$false;$taskInfo.ArgumentList.Add('--test-ui');$taskInfo.ArgumentList.Add('--test-transfer');$taskInfo.Environment['SONA_DATA']=$env:SONA_DATA;$taskInfo.Environment['MURMUR_DATA']=$env:SONA_DATA;$taskInfo.Environment['SONA_DRAFT_TRANSFER']=$Payload;return [Diagnostics.Process]::Start($taskInfo)}
 try{
@@ -81,6 +81,6 @@ try{
     Proof (@($taskProductionPID|Where-Object{!(Get-Process -Id $_ -ErrorAction SilentlyContinue)}).Count-eq0) 'Owner live instance remains running'
     [pscustomobject]@{Passed=$taskChecks.Count;Checks=$taskChecks;SyntheticOnly=$true;SyntheticPackageIdentities=$true;MicrophoneOpened=$false;GlobalInputSent=$false;DiscordTouched=$false;OwnerInstanceStopped=$false}|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $OutputRoot 'rehearsal.json')
 }catch{($_|Out-String)+$_.ScriptStackTrace|Set-Content -LiteralPath (Join-Path $OutputRoot 'failure.txt');throw}finally{
-    foreach($taskProcess in @(ScopedProcess)){$taskWindow=Root $taskProcess;SelectPage $taskWindow 'SettingsTab';$taskAbout=Field $taskWindow 'SettingsAboutNav';if($taskAbout){$taskAbout.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()};$taskQuit=$taskWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Quit Sona'),[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)));if($taskQuit.Count-eq1){$taskQuit[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke();$taskProcess.WaitForExit(10000)|Out-Null}}
+    foreach($taskProcess in @(ScopedProcess)){$taskWindow=Root $taskProcess;SelectPage $taskWindow 'SettingsTab';$taskAbout=Field $taskWindow 'SettingsAboutNav';if($taskAbout){SelectPage $taskWindow 'SettingsAboutNav'};$taskQuit=$taskWindow.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Quit Sona'),[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)));if($taskQuit.Count-eq1){Use-SonaControl $taskWindow 'Quit Sona' Invoke -ByName;$taskProcess.WaitForExit(10000)|Out-Null}}
     $env:SONA_DATA=$taskPriorData
 }

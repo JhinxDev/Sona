@@ -49,13 +49,21 @@ if($RehearsalRoot){$taskProfileCheck.RehearsalRoot=$RehearsalRoot}
 . (Join-Path $PSScriptRoot 'session-history-transfer.ps1')
 $taskTransferState=Get-SonaTransferStatus $taskOld.Id
 if($taskTransferState.unsavedSettings -or $taskTransferState.preferencesLoad -eq 'Unavailable'){throw 'Save pending settings before upgrade; current app preserved.'}
+function LaunchPrivate([string]$Path,[string]$Checkpoint,[bool]$Rollback=$false){
+    $launch=@{FilePath=$Path;RecoveryPath=$Checkpoint};if($RehearsalRoot){$launch.RehearsalRoot=$RehearsalRoot};if($Rollback -and !$RehearsalRoot){$launch.Hidden=$true}else{$launch.Minimized=$true}
+    $launched=& (Join-Path $PSScriptRoot 'start-sona.ps1') @launch
+    return Get-Process -Id $launched.PID -ErrorAction Stop
+}
+$taskSessionStage=$null;$taskSessionResult=$null;$taskStaging=$null;$taskNew=$null;$taskQuitAttempted=$false;$taskQuiet=$null;$taskNewQuiet=$null
+try{
+# Sona is often closed to the tray while the owner works in another app. Read it
+# without bringing it to the front.
+$taskQuiet=Open-SonaWindowQuietly $taskOld.Id
 $taskTransferWindow=Get-SonaTransferWindow $taskOld.Id
 $taskTransferCount=Get-SonaTransferCount $taskTransferWindow
-(Get-SonaTransferField $taskTransferWindow 'SettingsTab').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-(Get-SonaTransferField $taskTransferWindow 'SettingsPrivacyNav').GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+Use-SonaControl $taskTransferWindow 'SettingsTab' Select
+Use-SonaControl $taskTransferWindow 'SettingsPrivacyNav' Select
 $taskKeepsHistory=(Get-SonaTransferField $taskTransferWindow 'KeepHistory').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'On'
-$taskSessionStage=$null;$taskSessionResult=$null;$taskNew=$null;$taskQuitAttempted=$false
-try{
 if(!$taskKeepsHistory -and $taskTransferCount.Recent -gt 0){
     if(!$PreserveSessionHistory){throw 'Session-only History would be lost. Use the qualified finite session transfer before Quit.'}
     $taskProfile=Join-Path $env:LOCALAPPDATA 'Sona'
@@ -65,18 +73,18 @@ if(!$taskKeepsHistory -and $taskTransferCount.Recent -gt 0){
     elseif(!(Test-Path -LiteralPath (Join-Path $taskProfile 'preferences.json')) -and (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Murmur'))){$taskProfile=Join-Path $env:LOCALAPPDATA 'Murmur'}
     $taskSessionRecovery=Join-Path $env:LOCALAPPDATA 'Sona\recovery'
     if($RehearsalRoot){$taskSessionRecovery=Join-Path $RehearsalRoot 'recovery'}
+    if(!(Test-Path -LiteralPath (Join-Path $taskProfile 'history.json'))){$taskStaging=$taskProfile}
     $taskSessionStage=Save-SonaSessionHistory $taskOld.Id $taskProfile (Join-Path $taskSessionRecovery ('session-history-'+[Guid]::NewGuid().ToString('N')+'.dpapi'))
 }
-. (Join-Path $PSScriptRoot 'resolve-sona-window.ps1')
 if($BeforeSessionQuitForTests){& $BeforeSessionQuitForTests $taskOld.Id $taskProfile}
 $taskOldHwnd=Get-SonaMainWindowHandle $taskOld.Id
 $taskRoot=if($taskOldHwnd -ne [IntPtr]::Zero){[System.Windows.Automation.AutomationElement]::FromHandle($taskOldHwnd)}else{$null}
-if(!$taskRoot-or$taskRoot.Current.ProcessId-ne$taskOld.Id){throw 'Open Sona from its tray; hidden app was preserved'}
+if(!$taskRoot-or$taskRoot.Current.ProcessId-ne$taskOld.Id){throw 'The Sona window is unavailable; app preserved'}
 function ById([string]$Id){return $taskRoot.FindFirst([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty,$Id))}
-function SelectTab([string]$Id){(ById $Id).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()}
+function SelectTab([string]$Id){Use-SonaControl $taskRoot $Id Select}
 function Value([string]$Id){$taskField=ById $Id;if(!$taskField){throw 'Required draft field unavailable; app preserved'};return $taskField.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value}
 SelectTab 'DictationTab';$taskDraft=Value 'Draft'
-if(!(ById 'Original')){$taskExpanders=$taskRoot.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Original transcript'));foreach($taskExpander in $taskExpanders){$taskPattern=$null;if($taskExpander.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$taskPattern)){$taskPattern.Expand();break}}}
+if(!(ById 'Original')){Use-SonaControl $taskRoot 'Original transcript' Expand -ByName}
 $taskOriginal=Value 'Original'
 $taskTransferLimit=if([version]$taskOwned.Version -ge [version]'0.6.0'){32000}else{6000}
 if($taskDraft.Length-gt$taskTransferLimit-or$taskOriginal.Length-gt$taskTransferLimit){throw 'Draft exceeds the current version recovery limit; app preserved'}
@@ -94,16 +102,11 @@ if($taskSessionStage){
 }
 SelectTab 'SettingsTab'
 $taskAbout=ById 'SettingsAboutNav'
-if($taskAbout){$taskAbout.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()}
+if($taskAbout){SelectTab 'SettingsAboutNav'}
 $taskQuit=$taskRoot.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.AndCondition]::new([System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,'Quit Sona'),[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)))
 if($taskQuit.Count-ne1){throw 'Quit control not unique; app preserved'}
-function LaunchPrivate([string]$Path,[string]$Checkpoint,[bool]$Rollback=$false){
-    $launch=@{FilePath=$Path;RecoveryPath=$Checkpoint};if($RehearsalRoot){$launch.RehearsalRoot=$RehearsalRoot};if($Rollback -and !$RehearsalRoot){$launch.Hidden=$true}else{$launch.Minimized=$true}
-    $launched=& (Join-Path $PSScriptRoot 'start-sona.ps1') @launch
-    return Get-Process -Id $launched.PID -ErrorAction Stop
-}
     $taskQuitAttempted=$true # Once Invoke may begin, keep both session recovery copies.
-    if($QuitInvokeForTests){& $QuitInvokeForTests}else{$taskQuit[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()}
+    if($QuitInvokeForTests){& $QuitInvokeForTests}else{Use-SonaControl $taskRoot 'Quit Sona' Invoke -ByName}
     if(!$taskOld.WaitForExit(15000)){throw 'Exit not confirmed; checkpoint retained'}
     $taskInstallArgs=@{PackageDirectory=$taskPackage};if($RehearsalRoot){$taskInstallArgs.RehearsalRoot=$RehearsalRoot}
     & (Join-Path $PSScriptRoot 'install.ps1') @taskInstallArgs|Out-Null
@@ -121,21 +124,47 @@ function LaunchPrivate([string]$Path,[string]$Checkpoint,[bool]$Rollback=$false)
     $null=Wait-SonaOwnedStartup -ReadReply $taskStartupRead -IsExactProcess $taskStartupOwned -ExpectedVersion $taskPackageReceipt.Version -ExpectedPreferencesLoad $taskTransferState.preferencesLoad
     $taskNewHwnd=[IntPtr]::Zero
     for($taskTry=0;$taskTry-lt100;$taskTry++){if($taskNew.HasExited){throw 'Candidate exited'};$taskNewHwnd=Get-SonaMainWindowHandle $taskNew.Id;if($taskNewHwnd-ne[IntPtr]::Zero){break};Start-Sleep -Milliseconds 100}
+    $taskNewQuiet=Open-SonaWindowQuietly $taskNew.Id
     $taskNewRoot=if($taskNewHwnd -ne [IntPtr]::Zero){[System.Windows.Automation.AutomationElement]::FromHandle($taskNewHwnd)}else{$null}
     $taskNewField=$taskNewRoot.FindFirst([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty,'Draft'))
     if(!$taskNewField-or$taskNewField.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value-cne$taskDraft){throw 'Draft readback differs; encrypted checkpoint retained'}
     if($taskSessionStage){$taskSessionResult=Complete-SonaSessionHistory $taskSessionStage $taskNew.Id}
     Remove-Item -LiteralPath $taskRecovery
-    [pscustomobject]@{Version=$taskPackageReceipt.Version;PID=$taskNew.Id;SessionHistoryTransferred=$taskSessionResult.RecentPreserved;DraftPreserved=$true;MicrophoneOpened=$false;GlobalInputSent=$false}|ConvertTo-Json
+    $taskNewQuiet.WasHidden=$taskQuiet.WasHidden # A Sona that was closed to the tray goes back there.
+    [pscustomobject]@{Version=$taskPackageReceipt.Version;PID=$taskNew.Id;SessionHistoryTransferred=$taskSessionResult.RecentPreserved;DraftPreserved=$true;ClosedToTray=$taskQuiet.WasHidden;MicrophoneOpened=$false;GlobalInputSent=$false}|ConvertTo-Json
 }catch{
+    $taskReason=$_.Exception
     $taskOld.Refresh()
-    if(!$taskQuitAttempted -and !$taskOld.HasExited){
-        if($taskSessionStage){Undo-SonaSessionHistory $taskSessionStage|Out-Null}
-        throw [InvalidOperationException]::new('Upgrade stopped before Quit. The original session and retention choice are preserved.', $_.Exception)
+    if(!$taskQuitAttempted){
+        $taskUndo=''
+        if($taskSessionStage){try{Undo-SonaSessionHistory $taskSessionStage|Out-Null}catch{$taskUndo=' Cleanup: '+$_.Exception.Message}}
+        # Say that everything is preserved only when it is.
+        $taskLeft=if($taskStaging){Get-SonaTransferLeftover $taskStaging}
+        if($taskLeft){throw [InvalidOperationException]::new("Upgrade stopped before Quit, and the History transfer is NOT cleaned up. $taskLeft Cause: $($taskReason.Message)$taskUndo",$taskReason)}
+        if($taskOld.HasExited){throw [InvalidOperationException]::new("Sona closed by itself before the upgrade could quit it. Nothing was installed. Cause: $($taskReason.Message)",$taskReason)}
+        throw [InvalidOperationException]::new("Upgrade stopped before Quit. The original session and retention choice are preserved. Cause: $($taskReason.Message)$taskUndo",$taskReason)
     }
-    $taskLaunchUncertain=[bool]$_.Exception.Data['DesktopLaunchUncertain']
+    $taskLaunchUncertain=[bool]$taskReason.Data['DesktopLaunchUncertain']
     $taskRemaining=@(Get-Process -Name Sona -ErrorAction SilentlyContinue)
     if($RehearsalRoot){$taskRemaining=@($taskRemaining|Where-Object{$_.Path-and$_.Path.StartsWith($taskProgramRoot+'\',[StringComparison]::OrdinalIgnoreCase)})}
-    if(!$taskRemaining.Count -and !$taskLaunchUncertain){LaunchPrivate $taskOldPath $taskRecovery $true|Out-Null}
-    throw [InvalidOperationException]::new('Update did not qualify. Encrypted draft recovery is retained; any running app was preserved.', $_.Exception)
-}finally{$taskDraft=$null;$taskOriginal=$null;$taskPayload=$null}
+    $taskLeft=''
+    if(!$taskRemaining.Count -and !$taskLaunchUncertain){
+        try{$taskRemaining=@(LaunchPrivate $taskOldPath $taskRecovery $true)}catch{$taskLeft=" The previous version did not start again: $($_.Exception.Message)"}
+    }
+    if($taskSessionStage -and (Test-Path -LiteralPath $taskSessionStage.HistoryPath)){
+        # The version that runs now loaded this readable copy at its start. A failed
+        # check, for example because the owner started to dictate, must not leave it there.
+        try{
+            if(!$taskOld.HasExited -or $taskRemaining.Count-ne1){throw 'No other Sona has taken over the session yet.'}
+            $null=Wait-SonaTransferIdle $taskRemaining[0].Id
+            $taskLate=Open-SonaWindowQuietly $taskRemaining[0].Id
+            try{$null=Complete-SonaSessionHistory $taskSessionStage $taskRemaining[0].Id}finally{Restore-SonaWindow $taskLate}
+            $taskLeft=' Recent History is now only in the running Sona. Use this script with -PreserveSessionHistory to change versions, not Quit.'
+        }catch{$taskLeft+=" A readable history.json is still on disk. $($_.Exception.Message)"}
+    }
+    throw [InvalidOperationException]::new("Update did not qualify. Encrypted draft recovery is retained; any running app was preserved.$taskLeft Cause: $($taskReason.Message)",$taskReason)
+}finally{
+    $taskDraft=$null;$taskOriginal=$null;$taskPayload=$null
+    if($taskQuiet){Restore-SonaWindow $taskQuiet -KeepOpen:$taskQuitAttempted}
+    if($taskNewQuiet){Restore-SonaWindow $taskNewQuiet}
+}
