@@ -34,9 +34,11 @@ internal static class TargetCaptureReadiness
             if (wait == null) await Task.Delay(40, cancellation);
             else await wait(cancellation);
             CheckAdmission();
+            var boxSeen = current.BoxSeen || seen != null;
             current = capture();
             CheckAdmission();
-            current = current with { InitialStatus = first.Status, CaptureAttempts = attempt, BoxSeen = seen != null };
+            // This also counts when the box is not accepted, for example after a click.
+            current = current with { InitialStatus = first.Status, CaptureAttempts = attempt, BoxSeen = boxSeen || current.Target != null || InitialEditorRace(current) };
             // A click or key can open another chat in the same box, also without any change of focus.
             if (seen != null && (untouched?.Invoke() != true || !SameEditor(seen, current))) return RejectChanged(current);
             if (!SameScope(scope, current))
@@ -46,7 +48,7 @@ internal static class TargetCaptureReadiness
                 {
                     if (current.Target != null && current.Status == TargetCaptureStatus.Ready && current.Stable)
                         return CoherentTarget(current) ? current : RejectChanged(current);
-                    if (InitialEditorRace(current)) seen = current = current with { BoxSeen = true };
+                    if (InitialEditorRace(current)) seen = current;
                     if (seen != null || EligibleContainer(current) || InitialContainerRace(current))
                     {
                         container = current;

@@ -42,7 +42,8 @@ same, and the last look must find a stable text box. There are still four looks 
 
 Once any look has seen a text box during such a change, only that same box counts. If it is
 gone, or something was clicked or pressed, the draft stays in Sona. No other box takes its
-place when the dictation ends either.
+place when the dictation ends either. That also holds for a box or document that only
+showed up after a click.
 
 The retained notice now uses a centered 228 DIP layout with no recording controls,
 cleanup button or waveform. It shows a real app icon when one is available. Clicking

@@ -623,6 +623,7 @@ internal static partial class InsertOnReturnFixture
                     await Play(false, "Frame, box, then a click on another chat: the draft stays in Sona", look => { if (look == 3) world.Click(ChatB); return look == 1 ? world.Frame() : look == 2 ? world.BoxDuringFocusChange() : null; });
                 }
                 await Play(false, "The box goes away and another one has the focus at the end: the draft stays in Sona", look => look == 1 ? world.BoxDuringFocusChange() : look == 2 ? world.Frame() : null, () => world.Return(world.Page, other));
+                await Play(false, "A click opens a document, and another box has the focus at the end: the draft stays in Sona", look => { if (look == 1) return world.Frame(); if (look == 2) { world.Click(world.Page); world.FocusBox(); return world.Document(); } return null; }, () => world.Return(world.Page, other));
                 await Play(false, "A typed sign opens another box during the looks: the draft stays in Sona", look => { if (look == 1) return world.Frame(); if (look == 2) { world.Type(); world.Return(world.Page, other); } return null; });
             }
         world.Page = ChatA;
@@ -661,7 +662,7 @@ internal static partial class InsertOnReturnFixture
         private (nint Window, int Owner) front;
         private DraftTarget? focused;
         private long skipped, keyAt, commandAt;
-        private (string Page, long At)? opening;
+        private (string? Page, long At)? opening;
         public readonly Action<bool, string> Check;
         public Preferences Settings { get; }
         public EnterDeliveryFixture.FakeDelivery Paste { get; private set; } = new();
@@ -836,6 +837,8 @@ internal static partial class InsertOnReturnFixture
             insertion.ObserveFocusEvent(0, 0);
             return Ready() with { Target = null, Status = TargetCaptureStatus.FocusChanged, Stable = false, Password = false, Enabled = true, FocusEpochBefore = insertion.FocusEpoch - 1 };
         }
+        /// <summary>A document that can be written in, like in Word.</summary>
+        public TargetCaptureResult Document() => Ready() with { ControlTypeId = 50030, ReadOnly = false, Password = false, Enabled = true };
         /// <summary>Sona sees the window frame only.</summary>
         public TargetCaptureResult Frame() => OnThePageItself() with { Status = TargetCaptureStatus.UnsupportedControl, ControlTypeId = 50033, ReadOnly = null };
 
@@ -855,7 +858,7 @@ internal static partial class InsertOnReturnFixture
             Move(box == null ? null : box == 1 ? original : original with { RuntimeId = [box.Value] }, (original.Window, original.OwnerProcessId + owner), "Chat app");
         }
         /// <summary>Another chat opens in the same box, at once or a moment later. Nothing tells Windows about it.</summary>
-        public void Click(string page, int opensAfter = 0) { Interlocked.Increment(ref clicks); opening = (page, Now + opensAfter); Pass(0); }
+        public void Click(string? page, int opensAfter = 0) { Interlocked.Increment(ref clicks); opening = (page, Now + opensAfter); Pass(0); }
         public void PressKey(string? page = null, int opensAfter = 0) { keyAt = commandAt = Now; if (page != null) { opening = (page, Now + opensAfter); Pass(0); } }
         /// <summary>Letters and words. They cannot open another chat.</summary>
         public void Type() => keyAt = Now;

@@ -148,6 +148,9 @@ internal static class CaptureReadinessFixture
                     Check(clickedLate.Target == null && calls == 3, "A click after a box was seen ends the search, also without a change of focus");
                     foreach (var looks in new[] { new[] { Editor(4, 5), Pane() with { FocusEpochBefore = 5, FocusEpochAfter = 5 } }, [Pane(), Editor(4, 5), Pane() with { FocusEpochBefore = 5, FocusEpochAfter = 5 }], [Pane(), Pane(), Pane(), editableDocument] })
                     { var ended = await Play(true, looks); Check(ended is { Target: null, BoxSeen: true }, "The result says that a box was seen, so no other one is taken at the end"); }
+                    var quietDocument = Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Document.Id, ReadOnly = false, RuntimeId = [8] }, 101, 31001, true, 5, 5);
+                    foreach (var looks in new[] { new[] { Pane(), quietDocument }, [Pane(), editableDocument, Pane() with { FocusEpochBefore = 5, FocusEpochAfter = 5 }], [Pane(), editableDocument, editableDocument, editableDocument] })
+                    { var ended = await Play(false, looks); Check(ended is { Target: null, BoxSeen: true }, "A document that shows up after a click is not used, and no other box is either"); }
                     Check(!(await Play(true, Pane())).BoxSeen && !(await Play(true, rootDocument)).BoxSeen, "Without any box, one may still show up later");
                     foreach (var elsewhere in new[] { Editor(5, 5) with { ForegroundWindow = 102 }, Editor(5, 5) with { WindowProcessId = 31002 }, Editor(5, 5) with { FieldInForegroundWindow = false }, Editor(5, 5) with { Stable = false } })
                         Check((await Play(true, Pane(), elsewhere)).Target == null && calls == 2, "Another window or an unproven box is never accepted");
