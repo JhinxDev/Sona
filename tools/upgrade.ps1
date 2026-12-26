@@ -142,13 +142,15 @@ if($taskQuit.Count-ne1){throw 'Quit control not unique; app preserved'}
         $taskLeft=if($taskStaging){Get-SonaTransferLeftover $taskStaging}
         if($taskLeft){throw [InvalidOperationException]::new("Upgrade stopped before Quit, and the History transfer is NOT cleaned up. $taskLeft Cause: $($taskReason.Message)$taskUndo",$taskReason)}
         if($taskOld.HasExited){throw [InvalidOperationException]::new("Sona closed by itself before the upgrade could quit it. Nothing was installed. Cause: $($taskReason.Message)",$taskReason)}
-        throw [InvalidOperationException]::new("Upgrade stopped before Quit. The original session and retention choice are preserved. Cause: $($taskReason.Message)",$taskReason)
+        throw [InvalidOperationException]::new("Upgrade stopped before Quit. The original session and retention choice are preserved. Cause: $($taskReason.Message)$taskUndo",$taskReason)
     }
     $taskLaunchUncertain=[bool]$taskReason.Data['DesktopLaunchUncertain']
     $taskRemaining=@(Get-Process -Name Sona -ErrorAction SilentlyContinue)
     if($RehearsalRoot){$taskRemaining=@($taskRemaining|Where-Object{$_.Path-and$_.Path.StartsWith($taskProgramRoot+'\',[StringComparison]::OrdinalIgnoreCase)})}
-    if(!$taskRemaining.Count -and !$taskLaunchUncertain){$taskRemaining=@(LaunchPrivate $taskOldPath $taskRecovery $true)}
     $taskLeft=''
+    if(!$taskRemaining.Count -and !$taskLaunchUncertain){
+        try{$taskRemaining=@(LaunchPrivate $taskOldPath $taskRecovery $true)}catch{$taskLeft=" The previous version did not start again: $($_.Exception.Message)"}
+    }
     if($taskSessionStage -and (Test-Path -LiteralPath $taskSessionStage.HistoryPath)){
         # The version that runs now loaded this readable copy at its start. A failed
         # check, for example because the owner started to dictate, must not leave it there.
@@ -157,7 +159,8 @@ if($taskQuit.Count-ne1){throw 'Quit control not unique; app preserved'}
             $null=Wait-SonaTransferIdle $taskRemaining[0].Id
             $taskLate=Open-SonaWindowQuietly $taskRemaining[0].Id
             try{$null=Complete-SonaSessionHistory $taskSessionStage $taskRemaining[0].Id}finally{Restore-SonaWindow $taskLate}
-        }catch{$taskLeft=" A readable history.json is still on disk. $($_.Exception.Message)"}
+            $taskLeft=' Recent History is now only in the running Sona. Use this script with -PreserveSessionHistory to change versions, not Quit.'
+        }catch{$taskLeft+=" A readable history.json is still on disk. $($_.Exception.Message)"}
     }
     throw [InvalidOperationException]::new("Update did not qualify. Encrypted draft recovery is retained; any running app was preserved.$taskLeft Cause: $($taskReason.Message)",$taskReason)
 }finally{

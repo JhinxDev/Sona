@@ -243,14 +243,16 @@ and immediately restores storage Off with byte-identical preferences. Before Qui
 it rechecks counts and native serialization; changed content aborts the upgrade.
 After the new session loads every row, it removes only its exact-owned staging
 file and recovery. Failures strictly before Quit clean up while the original
-session remains alive. Once Quit may be in flight, recovery stays available.
+session remains alive. Once Quit may be in flight, recovery stays available until
+the running version has every entry.
 
 The owner can start a dictation at any moment of this. While storage is On, the tool
 waits up to 15 minutes for Sona to be idle, reopens a closed window and turns storage
 Off again. After Quit, a dictation in the new version stops the checks, not the app,
 and the readable History copy is removed as soon as Sona is idle. If something is
 left behind, the message names it instead of calling the session preserved.
-`tools/session-history-transfer-checks.ps1` covers this with a pretend Sona.
+`tools/session-history-transfer-checks.ps1` covers this with a pretend Sona. Run the
+upgrade without a time limit: a tool that is cut off cannot clean up.
 
 The session transfer must run in the actual desktop profile context, not an MSIX
 redirected alias. Existing retained history, explicit pause, pending edits or
