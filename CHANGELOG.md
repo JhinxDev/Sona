@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Upgrade tool**: `tools/upgrade.ps1` waits up to three minutes for the new version to load its models, for example while a game is running. Before, it stopped after 30 seconds, although the new version was fine.
+
 ## 0.9.1 - The first dictation after a pause goes straight into the text box
 
 - **First dictation after a pause**: Some apps, such as Claude, only show their text box to Sona once it looks for it, and report a change of focus while doing so. Sona took that for a change by you, so the draft stayed in Sona and asked for Ctrl+V. Now it looks again within 0.12 seconds, as it already did for some apps, and uses the text box. It only does so in the same window, with the text box that it saw first, and if you clicked or pressed nothing in that moment.

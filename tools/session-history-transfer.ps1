@@ -46,7 +46,8 @@ function Get-SonaTransferStatus([int]$ProcessId,[switch]$WaitForAvailability){
 # Preflight and ordinary session checks retain their immediate busy refusal.
 # This is a soft readiness deadline around synchronous status polls. Each CLI
 # call has its own 16s cancellation timeout; an in-flight poll can extend return.
-function Wait-SonaOwnedStartup([scriptblock]$ReadReply,[scriptblock]$IsExactProcess,[Parameter(Mandatory)][string]$ExpectedVersion,[ValidateSet('Loaded','Missing')][string]$ExpectedPreferencesLoad='Loaded',[ValidateRange(1,300)][int]$MaxAttempts=300,[ValidateRange(1,30000)][int]$TimeoutMilliseconds=30000){
+# Loading both models took about 50 seconds on December 25 while a game was running.
+function Wait-SonaOwnedStartup([scriptblock]$ReadReply,[scriptblock]$IsExactProcess,[Parameter(Mandatory)][string]$ExpectedVersion,[ValidateSet('Loaded','Missing')][string]$ExpectedPreferencesLoad='Loaded',[ValidateRange(1,1800)][int]$MaxAttempts=1800,[ValidateRange(1,180000)][int]$TimeoutMilliseconds=180000){
     $clock=[Diagnostics.Stopwatch]::StartNew()
     for($attempt=0;$attempt-lt$MaxAttempts;$attempt++){
         if(!(& $IsExactProcess)){throw 'Owned startup process identity changed; preserve recovery.'}

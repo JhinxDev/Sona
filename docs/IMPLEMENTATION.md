@@ -287,11 +287,14 @@ changes, pending edits, explicit History pause or identity drift refuse safely.
 No setting or input changes occur during this wait. It does not relax ordinary
 preflight, native-Save or final transfer checks.
 
-The wait allows at most 300 polls and uses a 30-second soft readiness deadline.
+The wait allows at most 1,800 polls and uses a three-minute soft readiness deadline. It
+was 30 seconds until the live upgrade to 0.9.1, when a game was running and loading both
+models took about 50 seconds. The new version ran and nothing was lost, but the tool
+stopped before it compared the draft and closed Sona back to the tray.
 The deadline is checked around synchronous status polls; each of the two local
 CLI calls has its own 16-second cancellation limit, so an in-flight poll can
-extend return beyond 30 seconds. A late ready reply is rejected. This is not a
-hard 30-second completion bound. `tools/owned-startup-checks.ps1` covers 22 synthetic
+extend return beyond three minutes. A late ready reply is rejected. This is not a
+hard three-minute completion bound. `tools/owned-startup-checks.ps1` covers 24 synthetic
 cases, alongside 15 existing ordinary/native-Save checks. The offscreen 18-check
 upgrade rehearsal passed with the actual package version preserved in synthetic
 receipts. This tool-only repair reuses accepted app binaries without another
