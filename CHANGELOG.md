@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Upgrade tool**: `tools/upgrade.ps1` works while Sona is closed to the tray, never brings Sona to the front, and puts the new version back in the tray.
+- **Upgrade tool**: `tools/upgrade.ps1` works while Sona is closed to the tray, never brings Sona to the front, and puts the new version back in the tray. If you start a dictation or close the window during the upgrade, it waits, turns History saving off again and leaves no readable History copy behind.
 
 ## 0.9.0 - No draft in another chat, and drafts that wait for their text box
 

@@ -114,6 +114,41 @@ function Set-SonaTransferRetention([int]$ProcessId,[bool]$Enabled){
     $expected={return (($toggle.Current.ToggleState -eq 'On') -eq $Enabled)}.GetNewClosure()
     Wait-SonaTransferNativeSave -ReadReply $read -IsExpectedToggle $expected
 }
+# The owner can dictate at any time. Nothing here is worth interrupting that, so wait.
+function Wait-SonaTransferIdle([int]$ProcessId,[int]$TimeoutSeconds=900,[int]$PauseMilliseconds=500){
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    while($true){
+        try{return Get-SonaTransferStatus $ProcessId -WaitForAvailability}
+        catch{if(!(Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) -or $clock.Elapsed.TotalSeconds -ge $TimeoutSeconds){throw}}
+        Start-Sleep -Milliseconds $PauseMilliseconds
+    }
+}
+# History saving is only on while the transfer needs it. If the owner starts a dictation
+# or closes the window in that moment, try again until it is off.
+function Stop-SonaTransferRetention([int]$ProcessId,[int]$TimeoutSeconds=900,[int]$PauseMilliseconds=500){
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    while($true){
+        try{
+            $null=Wait-SonaTransferIdle $ProcessId $TimeoutSeconds $PauseMilliseconds
+            [void](Open-SonaWindowQuietly $ProcessId)
+            Set-SonaTransferRetention $ProcessId $false
+            return
+        }catch{
+            if(!(Get-Process -Id $ProcessId -ErrorAction SilentlyContinue) -or $clock.Elapsed.TotalSeconds -ge $TimeoutSeconds){
+                throw [InvalidOperationException]::new('History saving could not be turned off again: '+$_.Exception.Message,$_.Exception)
+            }
+        }
+        Start-Sleep -Milliseconds $PauseMilliseconds
+    }
+}
+# What a stopped transfer left behind, for the operator. Empty when nothing is left.
+function Get-SonaTransferLeftover([string]$ProfileDirectory){
+    $left=@()
+    try{$saving=(Get-Content -LiteralPath (Join-Path $ProfileDirectory 'preferences.json') -Raw -ErrorAction Stop|ConvertFrom-Json).KeepHistory}catch{$saving=$false;$left+='The settings file could not be read.'}
+    if($saving){$left+='History saving is still ON. Turn off "Keep text history on this device" under Settings, Privacy, and save.'}
+    if(Test-Path -LiteralPath (Join-Path $ProfileDirectory 'history.json')){$left+='A readable history.json is still on disk.'}
+    return $left -join ' '
+}
 function Save-SonaSessionHistory([int]$ProcessId,[string]$ProfileDirectory,[string]$RecoveryPath){
     $ErrorActionPreference='Stop'
     $state=Get-SonaTransferStatus $ProcessId
@@ -149,7 +184,12 @@ function Save-SonaSessionHistory([int]$ProcessId,[string]$ProfileDirectory,[stri
             try{if([Convert]::ToBase64String($restored) -cne [Convert]::ToBase64String($bytes)){throw 'Protected session recovery differs.'}}finally{[Array]::Clear($restored,0,$restored.Length)}
         }finally{[Array]::Clear($bytes,0,$bytes.Length);$rows=$null}
     }finally{
-        if($retentionAttempted){Set-SonaTransferRetention $ProcessId $false}
+        if($retentionAttempted){
+            Stop-SonaTransferRetention $ProcessId
+            # The file did not exist before this transfer. A dictation in the meantime
+            # can have changed it, and the cleanup has to know it all the same.
+            if(Test-Path -LiteralPath $history){$stage.HistorySHA256=(Get-FileHash -LiteralPath $history).Hash}
+        }
     }
     if((Get-FileHash -LiteralPath $preferences).Hash -ne $preferenceHash -or (Get-FileHash -LiteralPath $history).Hash -ne $stageHash){throw 'Preferences or staged History changed; preserve recovery and session.'}
     return $stage
@@ -186,30 +226,31 @@ function Confirm-SonaSessionHistory($Stage){
     if($count.Recent -ne $Stage.Recent -or $count.Saved -ne $Stage.Saved){throw 'History changed after staging; preserve the original app.'}
     # Serialize the current native entries again to detect edits as well as rows.
     # Existing staged bytes are already guarded and remain owned by this transfer.
+    $stagedHash=$Stage.HistorySHA256
     try{Set-SonaTransferRetention $Stage.ProcessId $true}
-    finally{Set-SonaTransferRetention $Stage.ProcessId $false}
-    $currentHash=(Get-FileHash -LiteralPath $Stage.HistoryPath).Hash
-    if($currentHash -ne $Stage.HistorySHA256){
-        $Stage.HistorySHA256=$currentHash # only for abort cleanup of this native write
-        throw 'History content changed after staging; preserve the original app.'
+    finally{
+        Stop-SonaTransferRetention $Stage.ProcessId
+        $Stage.HistorySHA256=(Get-FileHash -LiteralPath $Stage.HistoryPath).Hash # only for abort cleanup of this native write
     }
+    if($Stage.HistorySHA256 -ne $stagedHash){throw 'History content changed after staging; preserve the original app.'}
     if((Get-FileHash -LiteralPath (Join-Path $Stage.Profile 'preferences.json')).Hash -ne $Stage.PreferencesSHA256){throw 'Preferences changed during session verification; preserve the app.'}
 }
 function Complete-SonaSessionHistory($Stage,[int]$ProcessId){
     $ErrorActionPreference='Stop'
-    $state=Get-SonaTransferStatus $ProcessId -WaitForAvailability
+    $state=Wait-SonaTransferIdle $ProcessId
     if($state.unsavedSettings -or $state.historyPaused){throw 'App changed; retain session recovery.'}
     $profile=[IO.Path]::GetFullPath($Stage.Profile)
     $history=Join-Path $profile 'history.json';$preferences=Join-Path $profile 'preferences.json'
     if($Stage.HistoryPath -ne $history -or (Resolve-SonaPhysicalFile $history) -ne $history -or (Get-FileHash -LiteralPath $history).Hash -ne $Stage.HistorySHA256 -or (Get-FileHash -LiteralPath $preferences).Hash -ne $Stage.PreferencesSHA256){throw 'Transfer file ownership changed; retain all recovery.'}
     $count=Get-SonaTransferCount (Get-SonaTransferWindow $ProcessId)
-    if($count.Recent -ne $Stage.Recent -or $count.Saved -ne $Stage.Saved){throw 'The new live session did not load every History entry.'}
+    # There can be more: the owner may have dictated in the new version already.
+    if($count.Recent -lt $Stage.Recent -or $count.Saved -lt $Stage.Saved){throw 'The new live session did not load every History entry.'}
     $recovery=[IO.Path]::GetFullPath($Stage.RecoveryPath)
     if((Split-Path $recovery -Leaf) -notmatch '^session-history-[a-f0-9]{32}\.dpapi$' -or (Get-Item -LiteralPath $recovery).Attributes -band [IO.FileAttributes]::ReparsePoint -or (Get-FileHash -LiteralPath $recovery).Hash -ne $Stage.RecoverySHA256){throw 'Protected session recovery ownership changed.'}
     # Both exact files belong to this finite transfer. Remove no prior History.
     Remove-Item -LiteralPath $history
     $after=Get-SonaTransferCount (Get-SonaTransferWindow $ProcessId)
-    if($after.Recent -ne $Stage.Recent -or $after.Saved -ne $Stage.Saved){throw 'Live session changed during cleanup; retain protected recovery.'}
+    if($after.Recent -lt $Stage.Recent -or $after.Saved -lt $Stage.Saved){throw 'Live session changed during cleanup; retain protected recovery.'}
     Remove-Item -LiteralPath $recovery
-    return [pscustomobject]@{RecentPreserved=$after.Recent;SavedPreserved=$after.Saved;KeepHistory=$false;TemporaryHistoryRemoved=$true;RecoveryRemoved=$true}
+    return [pscustomobject]@{RecentPreserved=$Stage.Recent;SavedPreserved=$Stage.Saved;KeepHistory=$false;TemporaryHistoryRemoved=$true;RecoveryRemoved=$true}
 }

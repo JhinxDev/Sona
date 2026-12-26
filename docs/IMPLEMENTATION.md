@@ -226,7 +226,7 @@ Terminal-side file existence alone does not prove desktop profile visibility.
 The upgrader works while Sona is closed to the tray, and it never brings Sona to
 the front. It shows a hidden window minimized for as long as it needs to read it.
 The new version then goes back to the tray, and so does the old one if the upgrade
-stops before Quit. An owner who opens the window in the meantime keeps it open.
+stops before Quit. If it stops, a window the owner opened in the meantime stays open.
 `tools/quiet-sona-window.ps1` owns this. Two things would activate the window:
 
 - WPF does so when a page is chosen. A Windows style prevents that while a tool works.
@@ -245,6 +245,13 @@ After the new session loads every row, it removes only its exact-owned staging
 file and recovery. Failures strictly before Quit clean up while the original
 session remains alive. Once Quit may be in flight, recovery stays available.
 
+The owner can start a dictation at any moment of this. While storage is On, the tool
+waits up to 15 minutes for Sona to be idle, reopens a closed window and turns storage
+Off again. After Quit, a dictation in the new version stops the checks, not the app,
+and the readable History copy is removed as soon as Sona is idle. If something is
+left behind, the message names it instead of calling the session preserved.
+`tools/session-history-transfer-checks.ps1` covers this with a pretend Sona.
+
 The session transfer must run in the actual desktop profile context, not an MSIX
 redirected alias. Existing retained history, explicit pause, pending edits or
 changed files stop this finite route rather than overwriting owner state.
@@ -261,10 +268,11 @@ This distinction is covered by `tools/session-readiness-checks.ps1` with fake
 status replies and no owner process.
 `tools/session-history-upgrade-checks.ps1 -PackageDirectory <qualified-package>
 -OutputRoot <fresh-sona-upgrade-rehearsal-guid>` covers success; `-FailurePoint
-AfterStage`, `HistoryChanged`, `QuitInFlight`, and `-WithoutTransfer` cover the
+AfterStage`, `HistoryChanged`, `QuitInFlight`, `DictationWhileSaving`,
+`DictationInNewVersion`, and `-WithoutTransfer` cover the
 failure boundaries. `-ClosedToTray` runs any of them with Sona closed to the tray.
 Each run uses its own marked profile and disables microphone and Discord. Test UI
-windows start offscreen, and the checks fail if one was ever activated.
+windows start offscreen, and the checks fail if one ever comes to the front.
 
 The exact candidate just launched by the guarded updater now has a separate
 read-only startup wait. It rechecks PID, executable path and process start time
@@ -289,6 +297,11 @@ production restart.
 Candidate activation uses the protected launcher's `-Minimized` mode. Recovery
 of an older binary uses its existing `-Hidden` mode, so rollback does not require
 new command-line support from that older app. Ordinary direct launch is unchanged.
+
+The same script goes back to an older package and keeps the draft, History and
+settings. An older version drops settings it does not know as soon as it saves. So
+the next upgrade after a way back can stop once before Quit because the preferences
+changed. Nothing is lost: run it again, then turn the newer setting on again.
 
 Documentation-only commits do not trigger app activation. Separately qualified
 launcher/tooling changes can reuse the accepted app binaries without rebuilding

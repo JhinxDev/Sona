@@ -5,6 +5,8 @@
 #   Use-SonaControl $window 'HistoryTab' Select
 #   Restore-SonaWindow $quiet
 . (Join-Path $PSScriptRoot 'resolve-sona-window.ps1')
+# A type stays loaded for the whole PowerShell session, also when the file is newer.
+if (![SonaWindowResolver].GetMethod('FindMainWindow', [type[]]@([int], [bool]))) { throw 'An older version of the Sona tools is loaded here. Start again in a new PowerShell session.' }
 if (-not ('SonaQuietWindow' -as [type])) {
     Add-Type @'
 using System;
@@ -65,7 +67,12 @@ public static class SonaQuietWindow
     {
         var style = GetWindowLongPtr(hwnd, ExtendedStyle).ToInt64();
         SetWindowLongPtr(hwnd, ExtendedStyle, new IntPtr(allowed ? style & ~NoActivate : style | NoActivate));
-        return ((GetWindowLongPtr(hwnd, ExtendedStyle).ToInt64() & NoActivate) == 0) == allowed;
+        return MayActivate(hwnd) == allowed;
+    }
+
+    public static bool MayActivate(IntPtr hwnd)
+    {
+        return (GetWindowLongPtr(hwnd, ExtendedStyle).ToInt64() & NoActivate) == 0;
     }
 
     // The System.Windows.Automation classes put the focus on a control before they use

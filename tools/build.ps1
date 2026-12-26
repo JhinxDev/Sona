@@ -103,6 +103,8 @@ if (!$?) { throw 'Installer staging regressions failed' }
 }
 & (Join-Path $taskRepo 'tools\session-readiness-checks.ps1')
 if (!$?) { throw 'Updater status regressions failed' }
+& (Join-Path $taskRepo 'tools\session-history-transfer-checks.ps1')
+if (!$?) { throw 'History transfer regressions failed' }
 & (Join-Path $taskRepo 'tools\owned-startup-checks.ps1')
 if (!$?) { throw 'Owned startup readiness regressions failed' }
 & $dotnet list "$taskRepo\src\Sona.App\Sona.App.csproj" package --vulnerable --include-transitive
