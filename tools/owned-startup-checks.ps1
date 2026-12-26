@@ -33,6 +33,9 @@ Trial 'Unknown session state refuses immediately' @('unexpected') -Failure 'reco
 Trial 'A new recording interrupts startup waiting' @('busy','recording') -ExpectedCalls 2 -Failure 'recording or owns voice'
 Trial 'Known voice ownership refuses even when app status is unavailable' @('busy') -ReadyAt 100 -Owns $true -Failure 'recording or owns voice'
 Trial 'Ready reply past the soft readiness deadline is not accepted' @('idle') -SlowRead 80 -Timeout 50 -Failure 'did not become idle'
+Trial 'A start may take longer than 30 seconds, for example while a game runs' @('busy','busy','idle') -ExpectedCalls 3 -Timeout 180000
+if((Get-Command Wait-SonaOwnedStartup).Definition -notmatch 'MaxAttempts=1800\b.*TimeoutMilliseconds=180000\b'){throw 'Owned startup regression: the upgrade itself has to wait up to three minutes'}
+$checks.Add('The upgrade itself waits up to three minutes')
 Trial 'A fresh profile may remain Missing when it was already Missing before Quit' @('idle') -Load 'Missing' -ExpectedLoad 'Missing'
 Trial 'A saved profile disappearing during startup is rejected' @('idle') -Load 'Missing' -Failure 'preferences changed'
 Trial 'Previously Missing preferences may load after a first Save in the old session' @('idle') -ExpectedLoad 'Missing'
