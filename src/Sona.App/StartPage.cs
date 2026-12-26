@@ -39,8 +39,8 @@ public partial class MainWindow
     internal Task StartPageForTests => startPage.Reading;
 
     /// <summary>Some apps show their text box only at the end. Then it may still be used.</summary>
-    private bool BoxMayShowLater => recordingCapture is ({ ControlTypeId: 50033 or 50032, Status: TargetCaptureStatus.UnsupportedControl or TargetCaptureStatus.FocusChanged }
-        or { ControlTypeId: 50030, Status: TargetCaptureStatus.ReadOnlyField or TargetCaptureStatus.FocusChanged });
+    private bool BoxMayShowLater => recordingCapture is { BoxSeen: false } and ({ ControlTypeId: 50033 or 50032, Status: TargetCaptureStatus.UnsupportedControl or TargetCaptureStatus.FocusChanged }
+        or { ControlTypeId: 50030, ReadOnly: not false, Status: TargetCaptureStatus.ReadOnlyField or TargetCaptureStatus.FocusChanged });
 
     private void ReadStartPage()
     {

@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.1 - The first dictation after a pause goes straight into the text box
 
+- **First dictation after a pause**: Some apps, such as Claude, only show their text box to Sona once it looks for it, and report a change of focus while doing so. Sona took that for a change by you, so the draft stayed in Sona and asked for Ctrl+V. Now it looks again within 0.12 seconds, as it already did for some apps, and uses the text box. It only does so in the same window, with the text box that it saw first, and if you clicked or pressed nothing in that moment.
 - **Upgrade tool**: `tools/upgrade.ps1` works while Sona is closed to the tray, never brings Sona to the front, and puts the new version back in the tray. If you start a dictation or close the window during the upgrade, it waits, turns History saving off again and leaves no readable History copy behind.
 
 ## 0.9.0 - No draft in another chat, and drafts that wait for their text box

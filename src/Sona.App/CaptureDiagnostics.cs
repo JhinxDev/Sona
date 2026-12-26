@@ -26,6 +26,7 @@ public partial class MainWindow
     private async Task<TargetCaptureResult> CaptureRecordingDestinationAsync(Func<bool> mayContinue, CancellationToken token)
     {
         var origin = recordingWindow;
+        var pressed = (insertion.Presses(), insertion.LastKeyAt);
         TargetCaptureResult CaptureInRecordingWindow()
         {
             var captured = ReadDestinationCapture();
@@ -36,7 +37,7 @@ public partial class MainWindow
             return captured;
         }
         var result = await TargetCaptureReadiness.CaptureAsync(CaptureInRecordingWindow, mayContinue,
-            arguments.Contains("--test-ui") ? CaptureDelayForTests : null, token);
+            arguments.Contains("--test-ui") ? CaptureDelayForTests : null, token, () => (insertion.Presses(), insertion.LastKeyAt) == pressed);
         token.ThrowIfCancellationRequested();
         if (!mayContinue()) throw new OperationCanceledException(token);
         lastDestinationCapture = CaptureObservation.From("recording", result);

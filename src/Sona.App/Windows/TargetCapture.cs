@@ -17,6 +17,8 @@ public sealed record TargetCaptureResult(DraftTarget? Target, TargetCaptureStatu
     private TargetCaptureStatus? initialStatus;
     public TargetCaptureStatus InitialStatus { get => initialStatus ?? Status; init => initialStatus = value; }
     public int CaptureAttempts { get; init; } = 1;
+    /// <summary>One of the first looks saw a text box. No other box may take its place, not even at the end.</summary>
+    public bool BoxSeen { get; init; }
     public bool? ReadOnly { get; init; }
     public int? ControlTypeId { get; init; }
     public int? ProviderProcessId { get; init; }

@@ -118,7 +118,8 @@ guarantees:
 
 RecordingWindow owns the stop gesture independently of DraftTarget, which owns
 output permission. Both bind an exact HWND and process. Initial pane readiness
-can settle one observed focus transition inside its proven window; an existing
+can settle one observed focus transition inside its proven window, and more while
+nothing is clicked or pressed ([details](CAPTURE-READINESS.md#an-app-that-wakes-up-while-sona-looks-091)); an existing
 editable identity is never rebased by readiness. No field is invented at Stop.
 
 Recorder keeps final device buffers through the stop acknowledgement. Faults

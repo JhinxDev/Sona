@@ -22,6 +22,35 @@ or retries paste/send. A cancelled or released gesture cannot open the microphon
 Preparation owns its session before its first asynchronous wait, and queued
 cancellation must finish before another start can take ownership.
 
+### An app that wakes up while Sona looks, 0.9.1
+
+On December 25 two dictations into Claude stayed in Sona, although Sona had already seen
+the text box. Status showed `FocusChanged` with an Edit control both times:
+
+- With 0.8.3, one look. The focus number went from 4756 to 4757 during that look.
+- With 0.9.0, two looks. It was the first focus event since Sona had started, and it came
+  between the looks. The next dictations into the same app went in.
+
+Chromium turns its accessibility tree on when a program asks for it, and then reports the
+focus. That this is the reason for the event is an inference. The numbers do not show who
+moved the focus.
+
+So the focus number may now change during these looks, but only while nothing was clicked
+and no key was pressed since the first look. The window and its program must stay the
+same, and the last look must find a stable text box. There are still four looks at most,
+40 ms apart.
+
+- After a click or key press, no text box that shows up during these looks is used. The app
+  may have opened another chat in the same box. This is stricter than before 0.9.1.
+- Once a look has seen a text box during a change of focus, only that same box counts.
+- If one of these rules keeps the draft in Sona, no other box takes its place when the
+  dictation ends.
+
+A dictation that starts on a window frame or page, where no look finds any box, can still
+use the box that has the focus at the end, as before. If you click a chat while Sona looks
+and no box was seen, the draft and Enter go to that chat, just like after a click right
+before the start.
+
 The retained notice now uses a centered 228 DIP layout with no recording controls,
 cleanup button or waveform. It shows a real app icon when one is available. Clicking
 its text opens the draft explicitly; X only dismisses the notice. New recording
