@@ -81,6 +81,7 @@ internal static partial class InsertOnReturnFixture
         await LastMomentAsync(world);
         await TodayAsync(world);
         await EveryDictationAsync(world);
+        await FirstLooksAsync(world);
         world.Check(world.NeverShown, "No window, notice or recording display was ever shown");
         world.Check(!world.TimerRuns, "Between two dictations Sona does not ask about clicks");
     }
@@ -598,6 +599,35 @@ internal static partial class InsertOnReturnFixture
         world.Check(paste is { Pastes: 1, Enters: 0 } && !await world.WaitingAsync() && world.Notice == ("Check the draft", "Look before pasting again."), name + ": no second attempt, but a warning");
     }
 
+    /// <summary>What happens while Sona looks for the box at the start, up to the end of the dictation.</summary>
+    private static async Task FirstLooksAsync(World world)
+    {
+        const int other = 9;
+        foreach (var enter in new[] { false, true })
+            foreach (var hasPage in new[] { true, false })
+            {
+                var with = (enter ? ", stopped with Enter" : "") + (hasPage ? "" : ", in an app without a page");
+                async Task Play(bool goesIn, string name, Func<int, TargetCaptureResult?> looks, Action? whileSpeaking = null)
+                {
+                    world.Page = hasPage ? ChatA : null;
+                    var paste = await world.DictateAsync(whileSpeaking ?? (() => { }), enter: enter, keepPage: true, settled: true, looks: looks);
+                    world.Check(goesIn ? paste.Pastes == 1 && paste.Enters == (enter ? 1 : 0) && world.Session == SessionState.Inserted
+                        : paste is { Pastes: 0, Enters: 0 } && world.Copied == Text && world.Session == SessionState.Ready && !await world.WaitingAsync(), name + with);
+                    world.Lock();
+                }
+                await Play(true, "The app reports its focus during the first look: the draft goes in", look => look == 1 ? world.BoxDuringFocusChange() : null);
+                await Play(true, "Frame first, then the box: the draft goes in", look => { if (look == 1) return world.Frame(); if (look == 2) world.FocusBox(); return null; });
+                if (hasPage)
+                {
+                    await Play(false, "A click on another chat during the first look: the draft stays in Sona", look => { if (look != 1) return null; world.Click(ChatB); return world.BoxDuringFocusChange(); });
+                    await Play(false, "Frame, box, then a click on another chat: the draft stays in Sona", look => { if (look == 3) world.Click(ChatB); return look == 1 ? world.Frame() : look == 2 ? world.BoxDuringFocusChange() : null; });
+                }
+                await Play(false, "The box goes away and another one has the focus at the end: the draft stays in Sona", look => look == 1 ? world.BoxDuringFocusChange() : look == 2 ? world.Frame() : null, () => world.Return(world.Page, other));
+                await Play(false, "A typed sign opens another box during the looks: the draft stays in Sona", look => { if (look == 1) return world.Frame(); if (look == 2) { world.Type(); world.Return(world.Page, other); } return null; });
+            }
+        world.Page = ChatA;
+    }
+
     private static async Task TodayAsync(World world)
     {
         var name = "Unknown page";
@@ -755,12 +785,13 @@ internal static partial class InsertOnReturnFixture
         }
 
         /// <summary>One whole dictation that starts in the box of the first chat.</summary>
-        public async Task<EnterDeliveryFixture.FakeDelivery> DictateAsync(Action whileSpeaking, string text = Text, bool enter = false, bool realClock = false, bool keepPage = false, bool waitForPage = true, int afterLooks = 0, Action<int>? onPageRead = null, Action? inTheFirstHalfSecond = null, Action? laterInTheFirstSecond = null, Action? whileTranscribing = null, Func<Task>? transcribing = null, int failingLooks = 0, bool settled = false, bool outside = false, bool held = false)
+        public async Task<EnterDeliveryFixture.FakeDelivery> DictateAsync(Action whileSpeaking, string text = Text, bool enter = false, bool realClock = false, bool keepPage = false, bool waitForPage = true, int afterLooks = 0, Action<int>? onPageRead = null, Action? inTheFirstHalfSecond = null, Action? laterInTheFirstSecond = null, Action? whileTranscribing = null, Func<Task>? transcribing = null, int failingLooks = 0, bool settled = false, bool outside = false, bool held = false, Func<int, TargetCaptureResult?>? looks = null)
         {
             skipped = Math.Max(skipped, Environment.TickCount64 - began);
             insertion.ClockForTests = realClock ? null : () => Now;
             Move(outside ? null : original, (original.Window, original.OwnerProcessId), "Chat app");
             window.TargetCaptureForTests = outside ? () => focused == null ? OnThePage() : Ready() : null;
+            if (looks != null) { var look = 0; window.TargetCaptureForTests = () => looks(++look) ?? Ready(); }
             if (settled) Pass(1_000);
             if (!keepPage) Page = ChatA;
             FailingLooks = failingLooks;
@@ -797,7 +828,16 @@ internal static partial class InsertOnReturnFixture
         private TargetCaptureResult OnThePageItself() => new(null, TargetCaptureStatus.ReadOnlyField)
         { ForegroundWindow = original.Window, WindowProcessId = original.OwnerProcessId, ProviderProcessId = original.ProcessId, ControlTypeId = 50030, ReadOnly = true, Stable = true, WindowStable = true, FieldInForegroundWindow = true, RuntimeIdentityHash = TargetCaptureResult.HashRuntimeId([5, 5]), FocusEpochBefore = insertion.FocusEpoch, FocusEpochAfter = insertion.FocusEpoch };
         private TargetCaptureResult Ready() => new(Focused, TargetCaptureStatus.Ready)
-        { ForegroundWindow = original.Window, WindowProcessId = original.OwnerProcessId, ProviderProcessId = original.ProcessId, ControlTypeId = 50004, Stable = true, WindowStable = true, FieldInForegroundWindow = true, RuntimeIdentityHash = TargetCaptureResult.HashRuntimeId(original.RuntimeId), FocusEpochBefore = insertion.FocusEpoch, FocusEpochAfter = insertion.FocusEpoch };
+        { ForegroundWindow = original.Window, WindowProcessId = original.OwnerProcessId, ProviderProcessId = original.ProcessId, ControlTypeId = 50004, Stable = true, WindowStable = true, FieldInForegroundWindow = true, RuntimeIdentityHash = TargetCaptureResult.HashRuntimeId(Focused.RuntimeId), FocusEpochBefore = insertion.FocusEpoch, FocusEpochAfter = insertion.FocusEpoch };
+
+        /// <summary>The app reports its focus while Sona looks at the box.</summary>
+        public TargetCaptureResult BoxDuringFocusChange()
+        {
+            insertion.ObserveFocusEvent(0, 0);
+            return Ready() with { Target = null, Status = TargetCaptureStatus.FocusChanged, Stable = false, Password = false, Enabled = true, FocusEpochBefore = insertion.FocusEpoch - 1 };
+        }
+        /// <summary>Sona sees the window frame only.</summary>
+        public TargetCaptureResult Frame() => OnThePageItself() with { Status = TargetCaptureStatus.UnsupportedControl, ControlTypeId = 50033, ReadOnly = null };
 
         /// <summary>Time passes, then Sona's timer looks once.</summary>
         public Task LookAsync(int milliseconds) { Pass(milliseconds); return window.LookForReturnForTestsAsync(); }

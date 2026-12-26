@@ -36,10 +36,13 @@ focus. That this is the reason for the event is an inference. The numbers do not
 moved the focus.
 
 So the focus number may now change during these looks, but only while nothing was clicked
-and no key other than plain typing was pressed since the first look. The window and its
-program must stay the same, and the last look must find a stable text box. Once any look
-has seen a text box, only that same box counts. There are still four looks at most, 40 ms
-apart. After a click or shortcut, the rules above apply unchanged.
+and no key was pressed since the first look. The window and its program must stay the
+same, and the last look must find a stable text box. There are still four looks at most,
+40 ms apart. After a click or key press, the rules above apply unchanged.
+
+Once any look has seen a text box during such a change, only that same box counts. If it is
+gone, or something was clicked or pressed, the draft stays in Sona. No other box takes its
+place when the dictation ends either.
 
 The retained notice now uses a centered 228 DIP layout with no recording controls,
 cleanup button or waveform. It shows a real app icon when one is available. Clicking

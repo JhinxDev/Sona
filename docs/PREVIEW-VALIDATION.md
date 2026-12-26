@@ -1,15 +1,20 @@
 ## December 25 first dictation after a pause, 0.9.1
 
-The first three real dictations with 0.9.0 went into the Claude desktop app. Only the
+The first three real dictations with 0.9.0 were made in the Claude desktop app. Only the
 outcomes were read, never the text. The first one stayed in Sona and asked for Ctrl+V.
 The second waited and went in when the owner came back to the box. The third went in
 directly. 0.8.3 had kept a dictation back the same way an hour and a half earlier.
 [What happened and what changed](CAPTURE-READINESS.md#an-app-that-wakes-up-while-sona-looks-091).
 
-`--capture-readiness-fixture` repeats both cases with pretend looks and a pretend
-microphone, and passes 95 checks. Without the check for clicks and shortcuts, or
-without the comparison with the box that was seen first, it fails. The fix was not tried
-by voice before the release.
+| Check | Result |
+| --- | --- |
+| `--capture-readiness-fixture`: both real cases and the rules around them, with pretend looks | 101 checks passed |
+| `--insert-on-return-fixture`: the same up to the end of a dictation, with and without Enter, with and without a page address | 827 checks passed |
+
+An independent review of the first version of this fix found two ways into a wrong chat or
+box: a click while Sona looked, and another box at the end of the dictation. Both are
+closed, and the new checks fail without the corrections. The fix was not tried by voice
+before the release.
 
 ## December 25 page check and waiting drafts, 0.9.0
 

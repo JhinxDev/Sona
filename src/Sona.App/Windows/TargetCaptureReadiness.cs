@@ -36,8 +36,9 @@ internal static class TargetCaptureReadiness
             CheckAdmission();
             current = capture();
             CheckAdmission();
-            current = current with { InitialStatus = first.Status, CaptureAttempts = attempt };
-            if (seen != null && !SameEditor(seen, current)) return RejectChanged(current);
+            current = current with { InitialStatus = first.Status, CaptureAttempts = attempt, BoxSeen = seen != null };
+            // A click or key can open another chat in the same box, also without any change of focus.
+            if (seen != null && (untouched?.Invoke() != true || !SameEditor(seen, current))) return RejectChanged(current);
             if (!SameScope(scope, current))
             {
                 // Nobody clicked or pressed a key, so the app itself moved its focus on the way to the editor.
@@ -45,7 +46,7 @@ internal static class TargetCaptureReadiness
                 {
                     if (current.Target != null && current.Status == TargetCaptureStatus.Ready && current.Stable)
                         return CoherentTarget(current) ? current : RejectChanged(current);
-                    if (InitialEditorRace(current)) seen = current;
+                    if (InitialEditorRace(current)) seen = current = current with { BoxSeen = true };
                     if (seen != null || EligibleContainer(current) || InitialContainerRace(current))
                     {
                         container = current;
