@@ -22,6 +22,25 @@ or retries paste/send. A cancelled or released gesture cannot open the microphon
 Preparation owns its session before its first asynchronous wait, and queued
 cancellation must finish before another start can take ownership.
 
+### An app that wakes up while Sona looks, 0.9.1
+
+On December 25 two dictations into Claude stayed in Sona, although Sona had already seen
+the text box. Status showed `FocusChanged` with an Edit control both times:
+
+- With 0.8.3, one look. The focus number went from 4756 to 4757 during that look.
+- With 0.9.0, two looks. It was the first focus event since Sona had started, and it came
+  between the looks. The next dictations into the same app went in.
+
+Chromium turns its accessibility tree on when a program asks for it, and then reports the
+focus. That this is the reason for the event is an inference. The numbers do not show who
+moved the focus.
+
+So the focus number may now change during these looks, but only while nothing was clicked
+and no key other than plain typing was pressed since the first look. The window and its
+program must stay the same, and the last look must find a stable text box. Once any look
+has seen a text box, only that same box counts. There are still four looks at most, 40 ms
+apart. After a click or shortcut, the rules above apply unchanged.
+
 The retained notice now uses a centered 228 DIP layout with no recording controls,
 cleanup button or waveform. It shows a real app icon when one is available. Clicking
 its text opens the draft explicitly; X only dismisses the notice. New recording

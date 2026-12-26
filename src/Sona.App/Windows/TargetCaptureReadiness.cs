@@ -4,9 +4,10 @@ namespace Sona.App.Windows;
 // No descendant guessing, destination rebasing or output retries happen here.
 internal static class TargetCaptureReadiness
 {
+    /// <param name="untouched">Whether nothing was clicked or pressed since the start. Then a change of focus comes from the app itself.</param>
     internal static async Task<TargetCaptureResult> CaptureAsync(
         Func<TargetCaptureResult> capture, Func<bool> mayContinue,
-        Func<CancellationToken, Task>? wait, CancellationToken cancellation)
+        Func<CancellationToken, Task>? wait, CancellationToken cancellation, Func<bool>? untouched = null)
     {
         void CheckAdmission()
         {
@@ -21,9 +22,12 @@ internal static class TargetCaptureReadiness
         // may settle inside the same proven window. Never rebase an existing editor.
         var rootDocWake = IsReadOnlyRootDocument(first);
         var settling = InitialContainerRace(first);
-        if (!EligibleContainer(first) && !settling) return first;
-        var scope = settling ? first with { FocusEpochBefore = first.FocusEpochAfter } : first;
-        var current = first;
+        // Chromium can report its focus while Sona looks for the first time. An editor
+        // that was seen during that report counts once the same one is there again.
+        var seen = untouched != null && InitialEditorRace(first) ? first : null;
+        if (!EligibleContainer(first) && !settling && seen == null) return first;
+        var scope = settling || seen != null ? first with { FocusEpochBefore = first.FocusEpochAfter } : first;
+        var current = first; var container = first;
         for (var attempt = 2; attempt <= 4; attempt++)
         {
             CheckAdmission();
@@ -33,8 +37,22 @@ internal static class TargetCaptureReadiness
             current = capture();
             CheckAdmission();
             current = current with { InitialStatus = first.Status, CaptureAttempts = attempt };
+            if (seen != null && !SameEditor(seen, current)) return RejectChanged(current);
             if (!SameScope(scope, current))
             {
+                // Nobody clicked or pressed a key, so the app itself moved its focus on the way to the editor.
+                if (untouched?.Invoke() == true && SameWindowMetadata(scope, current))
+                {
+                    if (current.Target != null && current.Status == TargetCaptureStatus.Ready && current.Stable)
+                        return CoherentTarget(current) ? current : RejectChanged(current);
+                    if (InitialEditorRace(current)) seen = current;
+                    if (seen != null || EligibleContainer(current) || InitialContainerRace(current))
+                    {
+                        container = current;
+                        scope = current with { FocusEpochBefore = current.FocusEpochAfter };
+                        continue;
+                    }
+                }
                 if (rootDocWake && current.Target != null && current.Status == TargetCaptureStatus.Ready && SameWindowScope(scope, current))
                     return CoherentTarget(current) ? current : RejectChanged(current);
                 if (SameSettlingContainer(scope, current, allowReadOnlyDocument: rootDocWake))
@@ -47,7 +65,7 @@ internal static class TargetCaptureReadiness
             if (current.Target != null && current.Status == TargetCaptureStatus.Ready)
                 return CoherentTarget(current) ? current : RejectChanged(current);
             if (!EligibleContainer(current)) return current;
-            if (current.ProviderProcessId != first.ProviderProcessId || current.RuntimeIdentityHash != first.RuntimeIdentityHash)
+            if (current.ProviderProcessId != container.ProviderProcessId || current.RuntimeIdentityHash != container.RuntimeIdentityHash)
                 return RejectChanged(current);
         }
         return current;
@@ -73,6 +91,16 @@ internal static class TargetCaptureReadiness
         result.WindowStable && (result.ControlTypeId is (50033 or 50032) && result.ReadOnly != true || result.ControlTypeId == 50030) &&
         result.Password == false && result.Enabled == true &&
         result.FocusEpochAfter >= result.FocusEpochBefore && HasWindowAndProviderMetadata(result);
+
+    private static bool InitialEditorRace(TargetCaptureResult result) =>
+        result.Target == null && result.Status == TargetCaptureStatus.FocusChanged && result.WindowStable &&
+        (result.ControlTypeId == 50004 && result.ReadOnly != true || result.ControlTypeId is (50003 or 50025 or 50026 or 50030) && result.ReadOnly == false) &&
+        result.Password == false && result.Enabled == true &&
+        result.FocusEpochAfter > result.FocusEpochBefore && HasWindowAndProviderMetadata(result);
+
+    private static bool SameEditor(TargetCaptureResult seen, TargetCaptureResult current) =>
+        current.ControlTypeId == seen.ControlTypeId && current.ProviderProcessId == seen.ProviderProcessId &&
+        current.RuntimeIdentityHash == seen.RuntimeIdentityHash;
 
     private static bool SameScope(TargetCaptureResult first, TargetCaptureResult current) =>
         current.Stable && current.FieldInForegroundWindow == true &&

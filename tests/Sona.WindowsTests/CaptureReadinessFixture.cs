@@ -42,8 +42,8 @@ internal static class CaptureReadinessFixture
                     var method = helper?.GetMethod("CaptureAsync", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
                     Check(method != null, "Recording has a bounded direct-field readiness acquisition boundary");
                     if (method == null) return;
-                    async Task<TargetCaptureResult> Acquire(Func<TargetCaptureResult> capture, Func<bool>? admission = null, Func<CancellationToken, Task>? wait = null, CancellationToken token = default)
-                        => await (Task<TargetCaptureResult>)method.Invoke(null, [capture, admission ?? (() => true), wait ?? (_ => Task.CompletedTask), token])!;
+                    async Task<TargetCaptureResult> Acquire(Func<TargetCaptureResult> capture, Func<bool>? admission = null, Func<CancellationToken, Task>? wait = null, CancellationToken token = default, Func<bool>? untouched = null)
+                        => await (Task<TargetCaptureResult>)method.Invoke(null, [capture, admission ?? (() => true), wait ?? (_ => Task.CompletedTask), token, untouched])!;
                     int calls = 0, waits = 0;
                     var ready = await Acquire(() => { calls++; return Ready(); }, wait: _ => { waits++; return Task.CompletedTask; });
                     Check(ready.Target != null && calls == 1 && waits == 0, "An immediately ready field has no readiness delay or duplicate capture");
@@ -119,6 +119,34 @@ internal static class CaptureReadinessFixture
                         calls = 0; var result = await Acquire(() => ++calls == 1 ? Pane() : changedReady);
                         Check(result.Target == null && result.Status == TargetCaptureStatus.FocusChanged && calls == 2, "A ready field in a later focus scope cannot replace the original gesture destination");
                     }
+                    // Two dictations into Claude stayed in Sona on December 25, although Sona had already seen the text box.
+                    // The app reported its focus while Sona looked for the first time: during the look, or between two looks.
+                    TargetCaptureResult Editor(long before, long after, int id = 4) => Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Edit.Id, RuntimeId = [id, 5, 6] }, 101, 31001, true, before, after);
+                    async Task<TargetCaptureResult> Play(bool calm, params TargetCaptureResult[] looks)
+                    { calls = 0; return await Acquire(() => looks[Math.Min(calls++, looks.Length - 1)], untouched: () => calm); }
+                    var duringLook = await Play(true, Editor(4756, 4757), Editor(4757, 4757));
+                    Check(duringLook.Target != null && calls == 2 && duringLook.InitialStatus == TargetCaptureStatus.FocusChanged,
+                        "A focus report during the first look does not lose the text box that is still there");
+                    var betweenLooks = await Play(true, Insertion.EvaluateCapture(field, 101, 31001, true, 0, 0), Editor(1, 1));
+                    Check(betweenLooks.Target is { FocusEpoch: 1 } && calls == 2, "A focus report between two looks does not lose the text box that appeared");
+                    var secondLook = await Play(true, Insertion.EvaluateCapture(field, 101, 31001, true, 0, 0), Editor(0, 1), Editor(1, 1));
+                    Check(secondLook.Target != null && calls == 3, "A focus report during the second look costs one more look");
+                    var rootDocument = Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Document.Id, ReadOnly = true, RuntimeId = [7] }, 101, 31001, true, 1, 1);
+                    var stages = await Play(true, Insertion.EvaluateCapture(field, 101, 31001, true, 0, 0), rootDocument, rootDocument, Editor(2, 2));
+                    Check(stages.Target != null && calls == 4, "Frame, page and text box may appear one after the other");
+                    Check((await Play(true, Editor(4, 5), Editor(5, 5, id: 9))).Target == null && calls == 2, "Once a text box was seen, no other box takes its place");
+                    Check((await Play(true, Pane(), Editor(4, 5), Editor(5, 5, id: 9))).Target == null && calls == 3, "The same holds for a box that was seen by the second look");
+                    var editableDocument = Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Document.Id, ReadOnly = false, RuntimeId = [8] }, 101, 31001, true, 4, 5);
+                    Check((await Play(true, editableDocument, Editor(5, 5))).Target == null && calls == 2, "A document that can be written in counts as a text box too");
+                    Check((await Play(true, editableDocument, Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Document.Id, ReadOnly = false, RuntimeId = [8] }, 101, 31001, true, 5, 5))).Target != null && calls == 2, "The same document is used once the focus is quiet");
+                    Check((await Play(true, Editor(4, 5), Pane() with { FocusEpochBefore = 5, FocusEpochAfter = 5 })).Target == null && calls == 2, "A text box that goes away again is not waited for");
+                    Check((await Play(true, Editor(4, 5), Editor(5, 6), Editor(6, 7), Editor(7, 8), Editor(8, 8))).Target == null && calls == 4, "An app that never settles ends after four looks");
+                    foreach (var touched in new[] { new[] { Pane(), Editor(5, 5) }, [Pane(), Editor(4, 5), Editor(5, 5)], [Pane(), Pane() with { FocusEpochBefore = 5, FocusEpochAfter = 5 }, Editor(5, 5)] })
+                        Check((await Play(false, touched)).Target == null && calls == 2, "After a click or shortcut, a later focus change still ends the search");
+                    foreach (var elsewhere in new[] { Editor(5, 5) with { ForegroundWindow = 102 }, Editor(5, 5) with { WindowProcessId = 31002 }, Editor(5, 5) with { FieldInForegroundWindow = false }, Editor(5, 5) with { Stable = false } })
+                        Check((await Play(true, Pane(), elsewhere)).Target == null && calls == 2, "Another window or an unproven box is never accepted");
+                    foreach (var refused in new[] { Editor(4, 5) with { Password = true }, Editor(4, 5) with { Enabled = false }, Editor(4, 5) with { ReadOnly = true }, Editor(4, 5) with { WindowStable = false }, Editor(4, 5) with { FocusEpochAfter = 4 } })
+                        Check((await Play(true, refused, Editor(5, 5))).Target == null && calls == 1, "Protected or unclear boxes get no second look");
                     using (var cancelled = new CancellationTokenSource())
                     {
                         calls = 0; var threw = false;
@@ -220,6 +248,16 @@ internal static class CaptureReadinessFixture
                     delayProperty.SetValue(window, (Func<CancellationToken, Task>)(_ => Task.CompletedTask));
                     Check(await window.BeginForTestsAsync() && starts == 3 && calls == 4 && typeof(MainWindow).GetField("target", flags)!.GetValue(window) == null,
                         "Exhausted readiness keeps intentional recording available as draft-only without an invented target");
+                    foreach (var clicked in new[] { false, true })
+                    {
+                        window.CancelForTests(); await app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+                        input = new FakeCapture(); calls = 0; var click = false;
+                        insertion.ClickedForTests = () => { var now = click; click = false; return (now, false); };
+                        captureProperty.SetValue(window, (Func<TargetCaptureResult>)(() => { if (++calls == 1) return Pane(); click = clicked; return Editor(5, 5); }));
+                        Check(await window.BeginForTestsAsync() && calls == 2 && typeof(MainWindow).GetField("target", flags)!.GetValue(window) == null == clicked,
+                            clicked ? "A click during the first looks keeps the draft in Sona" : "The app's own focus change at the start does not keep the draft in Sona");
+                    }
+                    insertion.ClickedForTests = null; starts = 3;
                     window.CancelForTests(); await app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
                     gate = new(TaskCreationOptions.RunContinuationsAsynchronously); calls = 0;
                     delayProperty.SetValue(window, (Func<CancellationToken, Task>)(token => gate.Task.WaitAsync(token)));
