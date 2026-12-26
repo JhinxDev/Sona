@@ -47,7 +47,9 @@ same, and the last look must find a stable text box. There are still four looks 
   dictation ends.
 
 A dictation that starts on a window frame or page, where no look finds any box, can still
-use the box that has the focus at the end, as before.
+use the box that has the focus at the end, as before. If you click a chat while Sona looks
+and no box was seen, the draft and Enter go to that chat, just like after a click right
+before the start.
 
 The retained notice now uses a centered 228 DIP layout with no recording controls,
 cleanup button or waveform. It shows a real app icon when one is available. Clicking
