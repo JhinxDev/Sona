@@ -40,7 +40,9 @@ internal static class TargetCaptureReadiness
             // This also counts when the box is not accepted, for example after a click.
             current = current with { InitialStatus = first.Status, CaptureAttempts = attempt, BoxSeen = boxSeen || current.Target != null || InitialEditorRace(current) };
             // A click or key can open another chat in the same box, also without any change of focus.
-            if (seen != null && (untouched?.Invoke() != true || !SameEditor(seen, current))) return RejectChanged(current);
+            // So after one, no box that shows up now is the one where the dictation started.
+            if ((seen != null || current.Target != null) && untouched?.Invoke() == false) return RejectChanged(current);
+            if (seen != null && !SameEditor(seen, current)) return RejectChanged(current);
             if (!SameScope(scope, current))
             {
                 // Nobody clicked or pressed a key, so the app itself moved its focus on the way to the editor.

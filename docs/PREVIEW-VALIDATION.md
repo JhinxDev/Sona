@@ -8,13 +8,13 @@ directly. 0.8.3 had kept a dictation back the same way an hour and a half earlie
 
 | Check | Result |
 | --- | --- |
-| `--capture-readiness-fixture`: both real cases and the rules around them, with pretend looks | 104 checks passed |
-| `--insert-on-return-fixture`: the same up to the end of a dictation, with and without Enter, with and without a page address | 831 checks passed |
+| `--capture-readiness-fixture`: both real cases and the rules around them, with pretend looks | 110 checks passed |
+| `--insert-on-return-fixture`: the same up to the end of a dictation, with and without Enter, with and without a page address | 841 checks passed |
 
-An independent review of the first version of this fix found two ways into a wrong chat or
-box: a click while Sona looked, and another box at the end of the dictation. An automated
-review found a third, older one: a document that shows up after a click. All three are
-closed, and the new checks fail without the corrections. The fix was not tried by voice
+Two independent reviews and an automated one found ways into a wrong chat or box in earlier
+drafts of this fix: a click or key while Sona looked, and another box at the end of the
+dictation. Some of them were older than the fix. The ones they named are closed, and the
+new checks fail without the corrections. The fix was not tried by voice
 before the release.
 
 ## December 25 page check and waiting drafts, 0.9.0

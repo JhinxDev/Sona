@@ -38,12 +38,16 @@ moved the focus.
 So the focus number may now change during these looks, but only while nothing was clicked
 and no key was pressed since the first look. The window and its program must stay the
 same, and the last look must find a stable text box. There are still four looks at most,
-40 ms apart. After a click or key press, the rules above apply unchanged.
+40 ms apart.
 
-Once any look has seen a text box during such a change, only that same box counts. If it is
-gone, or something was clicked or pressed, the draft stays in Sona. No other box takes its
-place when the dictation ends either. That also holds for a box or document that only
-showed up after a click.
+- After a click or key press, no text box that shows up during these looks is used. The app
+  may have opened another chat in the same box. This is stricter than before 0.9.1.
+- Once a look has seen a text box during a change of focus, only that same box counts.
+- If one of these rules keeps the draft in Sona, no other box takes its place when the
+  dictation ends.
+
+A dictation that starts on a window frame or page, where no look finds any box, can still
+use the box that has the focus at the end, as before.
 
 The retained notice now uses a centered 228 DIP layout with no recording controls,
 cleanup button or waveform. It shows a real app icon when one is available. Clicking

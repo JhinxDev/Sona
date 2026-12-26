@@ -620,6 +620,11 @@ internal static partial class InsertOnReturnFixture
                 if (hasPage)
                 {
                     await Play(false, "A click on another chat during the first look: the draft stays in Sona", look => { if (look != 1) return null; world.Click(ChatB); return world.BoxDuringFocusChange(); });
+                    await Play(false, "Frame, then a click on another chat: the draft stays in Sona", look => { if (look == 1) return world.Frame(); if (look == 2) world.Click(ChatB); return null; });
+                    await Play(false, "Frame, a focus change by the app, then a click on another chat: the draft stays in Sona", look => { if (look == 2) world.ReportFocus(); if (look == 3) world.Click(ChatB); return look < 3 ? world.Frame() : null; });
+                    await Play(false, "A click opens a document in another chat, and it settles: the draft stays in Sona", look => { if (look == 1) return world.Frame(); if (look != 2) return world.Document(); world.Click(ChatB); return world.DuringFocusChange(world.Document()); });
+                    await Play(false, "Page first, then a key opens a box in another chat: the draft stays in Sona", look => { if (look == 1) return world.PageItself(); if (look == 2) { world.PressKey(ChatB); world.ReportFocus(); } return null; });
+                    await Play(true, "Page first, then the box: the draft goes in", look => { if (look == 1) return world.PageItself(); if (look == 2) world.ReportFocus(); return null; });
                     await Play(false, "Frame, box, then a click on another chat: the draft stays in Sona", look => { if (look == 3) world.Click(ChatB); return look == 1 ? world.Frame() : look == 2 ? world.BoxDuringFocusChange() : null; });
                 }
                 await Play(false, "The box goes away and another one has the focus at the end: the draft stays in Sona", look => look == 1 ? world.BoxDuringFocusChange() : look == 2 ? world.Frame() : null, () => world.Return(world.Page, other));
@@ -832,11 +837,15 @@ internal static partial class InsertOnReturnFixture
         { ForegroundWindow = original.Window, WindowProcessId = original.OwnerProcessId, ProviderProcessId = original.ProcessId, ControlTypeId = 50004, Stable = true, WindowStable = true, FieldInForegroundWindow = true, RuntimeIdentityHash = TargetCaptureResult.HashRuntimeId(Focused.RuntimeId), FocusEpochBefore = insertion.FocusEpoch, FocusEpochAfter = insertion.FocusEpoch };
 
         /// <summary>The app reports its focus while Sona looks at the box.</summary>
-        public TargetCaptureResult BoxDuringFocusChange()
+        public TargetCaptureResult BoxDuringFocusChange() => DuringFocusChange(Ready());
+        public TargetCaptureResult DuringFocusChange(TargetCaptureResult box)
         {
-            insertion.ObserveFocusEvent(0, 0);
-            return Ready() with { Target = null, Status = TargetCaptureStatus.FocusChanged, Stable = false, Password = false, Enabled = true, FocusEpochBefore = insertion.FocusEpoch - 1 };
+            ReportFocus();
+            return box with { Target = null, Status = TargetCaptureStatus.FocusChanged, Stable = false, Password = false, Enabled = true, FocusEpochBefore = insertion.FocusEpoch - 1, FocusEpochAfter = insertion.FocusEpoch };
         }
+        /// <summary>The app tells Windows about a focus. The same box keeps it.</summary>
+        public void ReportFocus() => insertion.ObserveFocusEvent(0, 0);
+        public TargetCaptureResult PageItself() => OnThePageItself();
         /// <summary>A document that can be written in, like in Word.</summary>
         public TargetCaptureResult Document() => Ready() with { ControlTypeId = 50030, ReadOnly = false, Password = false, Enabled = true };
         /// <summary>Sona sees the window frame only.</summary>

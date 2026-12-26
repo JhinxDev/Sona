@@ -146,10 +146,17 @@ internal static class CaptureReadinessFixture
                     var asked = 0; calls = 0;
                     var clickedLate = await Acquire(() => new[] { Pane(), Editor(4, 5), Editor(5, 5) }[calls++], untouched: () => ++asked < 2);
                     Check(clickedLate.Target == null && calls == 3, "A click after a box was seen ends the search, also without a change of focus");
+                    asked = 0; calls = 0;
+                    var clickedAfterFrames = await Acquire(() => new[] { Pane(), Pane() with { FocusEpochBefore = 5, FocusEpochAfter = 5 }, Editor(5, 5) }[calls++], untouched: () => ++asked < 2);
+                    Check(clickedAfterFrames is { Target: null, BoxSeen: true } && calls == 3, "The same holds when only the frame was seen before the click");
+                    Check((await Play(false, Pane(), Editor(4, 4))).Target == null && calls == 2, "A box that shows up after a click is not used, even if the focus never changed");
+                    Check((await Play(true, Pane(), Editor(4, 4))).Target != null && calls == 2, "Without a click, it is used");
+                    Check((await Play(false, rootDocument, Editor(2, 2))).Target == null && calls == 2, "A box that a click or key opens on a page is not used");
+                    Check((await Play(true, rootDocument, Editor(2, 2))).Target != null && calls == 2, "A box that the page shows by itself is used");
                     foreach (var looks in new[] { new[] { Editor(4, 5), Pane() with { FocusEpochBefore = 5, FocusEpochAfter = 5 } }, [Pane(), Editor(4, 5), Pane() with { FocusEpochBefore = 5, FocusEpochAfter = 5 }], [Pane(), Pane(), Pane(), editableDocument] })
                     { var ended = await Play(true, looks); Check(ended is { Target: null, BoxSeen: true }, "The result says that a box was seen, so no other one is taken at the end"); }
                     var quietDocument = Insertion.EvaluateCapture(field with { ControlTypeId = ControlType.Document.Id, ReadOnly = false, RuntimeId = [8] }, 101, 31001, true, 5, 5);
-                    foreach (var looks in new[] { new[] { Pane(), quietDocument }, [Pane(), editableDocument, Pane() with { FocusEpochBefore = 5, FocusEpochAfter = 5 }], [Pane(), editableDocument, editableDocument, editableDocument] })
+                    foreach (var looks in new[] { new[] { Pane(), quietDocument }, [Pane(), editableDocument, Pane() with { FocusEpochBefore = 5, FocusEpochAfter = 5 }], [Pane(), editableDocument, editableDocument, editableDocument], [Pane(), editableDocument, quietDocument] })
                     { var ended = await Play(false, looks); Check(ended is { Target: null, BoxSeen: true }, "A document that shows up after a click is not used, and no other box is either"); }
                     Check(!(await Play(true, Pane())).BoxSeen && !(await Play(true, rootDocument)).BoxSeen, "Without any box, one may still show up later");
                     foreach (var elsewhere in new[] { Editor(5, 5) with { ForegroundWindow = 102 }, Editor(5, 5) with { WindowProcessId = 31002 }, Editor(5, 5) with { FieldInForegroundWindow = false }, Editor(5, 5) with { Stable = false } })
