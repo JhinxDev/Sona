@@ -41,6 +41,9 @@ public static partial class TextPipeline
         return text.Trim();
     }
 
+    // A word in small letters only, so "iPhone" keeps its own spelling. Used from a fixed position.
+    private static readonly Regex PlainWord = new(@"\G\p{Ll}[\p{Ll}\p{M}'’]*(?![\p{L}\p{M}\p{N}_])", RegexOptions.CultureInvariant);
+
     // Takes out hesitations with the spaces and commas that only belonged to them. A space the
     // recogniser wrote anywhere else, as before ".NET" or a French question mark, stays.
     private static string RemoveFillers(string text, bool french)
@@ -48,12 +51,22 @@ public static partial class TextPipeline
         var output = new StringBuilder(text.Length);
         var cursor = 0;
         var removed = false;
+        var capital = false;
+        // "Um, restart it." The capital that opened the sentence moves to the word that opens it now.
+        void Take(int end)
+        {
+            if (cursor >= end) return;
+            var first = text[cursor];
+            output.Append(capital && PlainWord.IsMatch(text, cursor) ? char.ToUpperInvariant(first) : first).Append(text, cursor + 1, end - cursor - 1);
+            capital = false;
+        }
         foreach (Match filler in Filler.Matches(text))
         {
             // All capitals is an acronym, such as ERM.
             if (filler.Index < cursor || filler.Value.All(char.IsUpper)) continue;
-            output.Append(text, cursor, filler.Index - cursor);
+            Take(filler.Index);
             removed = true;
+            capital |= char.IsUpper(filler.Value[0]) && OpensSentence(output);
             var end = filler.Index + filler.Length;
             var next = SkipSpaces(text, end);
             var spaced = next > end;
@@ -79,7 +92,7 @@ public static partial class TextPipeline
             cursor = next;
         }
         if (!removed) return text;
-        output.Append(text, cursor, text.Length - cursor);
+        Take(text.Length);
         var result = output.ToString();
         // Nothing but hesitation was said, so no lone mark is left behind.
         return result.All(c => char.IsWhiteSpace(c) || char.IsPunctuation(c)) ? "" : result;

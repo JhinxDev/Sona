@@ -6,7 +6,7 @@ AppPathsChecks.Run(Check);
 HistoryPreservationChecks.Run(Check);
 ReturnWaitChecks.Run(Check);
 var preferences = new Preferences();
-Check(TextPipeline.Apply("Um, review codex with github.", preferences) == "review Codex with GitHub.", "Fillers and explicit vocabulary");
+Check(TextPipeline.Apply("Um, review codex with github.", preferences) == "Review Codex with GitHub.", "Fillers and explicit vocabulary");
 Check(TextPipeline.Apply("Keep `um github` and https://example.com/um plus foo_bar.", preferences) == "Keep `um github` and https://example.com/um plus foo_bar.", "Protected code paths and URLs");
 Check(TextPipeline.Apply("euh, corrige le PowerShell.", preferences) == "corrige le PowerShell.", "French filler and technical term");
 Check(TextPipeline.Apply("review my changes.", preferences) == preferences.Snippets[0].Expansion, "Explicit full utterance snippet");
@@ -221,7 +221,9 @@ duringReleaseVoice.DuringUndeafen = () => { duringReleaseVoice.Observe(false, fa
 await duringReleaseController.SetSourcesAsync(Array.Empty<string>(), default);
 Check(duringReleaseVoice.State.Muted && !duringReleaseVoice.State.Deafened && !duringReleaseController.OwnsChanges, "Manual re-mute during undeafen acknowledgement is preserved before deciding to unmute");
 var retryVoice = new FakeVoice(); var retryController = new MicProtection(retryVoice); await retryController.ConfigureAsync(true, 1, default); await retryController.SetSourcesAsync(new[] { "retry" }, default);
-retryVoice.RejectRelease = true; await retryController.SetSourcesAsync(Array.Empty<string>(), default); await Task.Delay(30);
+retryVoice.RejectRelease = true; await retryController.SetSourcesAsync(Array.Empty<string>(), default);
+// The restoration runs a moment later on another thread, which a busy PC can hold up.
+for (var wait = 0; wait < 300 && !retryController.Status.Contains("retry"); wait++) await Task.Delay(10);
 Check(retryController.OwnsChanges && retryController.Status.Contains("retry"), "Failed delayed restoration retains ownership and surfaces retry state");
 retryVoice.RejectRelease = false; await retryController.SetSourcesAsync(Array.Empty<string>(), default);
 Check(!retryVoice.State.Muted && !retryVoice.State.Deafened && !retryController.OwnsChanges, "Idle polling retries failed delayed voice restoration");
