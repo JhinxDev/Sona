@@ -1,0 +1,683 @@
+[
+  {
+    "name": "leading filler with comma",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Um, can you send me the report before noon?",
+    "expected": "can you send me the report before noon?"
+  },
+  {
+    "name": "fillers in the middle of a sentence",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "I think, uh, we should ship it on Friday.",
+    "expected": "I think, we should ship it on Friday."
+  },
+  {
+    "name": "stretched and varied fillers",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Uhh, ummm, erm, let's start the meeting.",
+    "expected": "let's start the meeting."
+  },
+  {
+    "name": "filler letters inside words stay",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "The umbrella from the museum is under the drum.",
+    "expected": "The umbrella from the museum is under the drum."
+  },
+  {
+    "name": "uppercase fillers",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "UM we are ready. Uh, mostly.",
+    "expected": "we are ready. mostly."
+  },
+  {
+    "name": "only fillers leaves the punctuation",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Um, uh.",
+    "expected": "."
+  },
+  {
+    "name": "empty transcript",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "",
+    "expected": ""
+  },
+  {
+    "name": "whitespace only transcript",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "   \n  ",
+    "expected": ""
+  },
+  {
+    "name": "multi word vocabulary",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "git hub",
+        "written": "GitHub"
+      },
+      {
+        "spoken": "next cloud",
+        "written": "Nextcloud"
+      }
+    ],
+    "snippets": [],
+    "input": "push it to git hub and then update next cloud",
+    "expected": "push it to GitHub and then update Nextcloud"
+  },
+  {
+    "name": "longest spoken phrase wins",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "power",
+        "written": "Power"
+      },
+      {
+        "spoken": "power shell",
+        "written": "PowerShell"
+      }
+    ],
+    "snippets": [],
+    "input": "open power shell now",
+    "expected": "open PowerShell now"
+  },
+  {
+    "name": "vocabulary only replaces whole words",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "cat",
+        "written": "Kat"
+      }
+    ],
+    "snippets": [],
+    "input": "the category of the cat",
+    "expected": "the category of the Kat"
+  },
+  {
+    "name": "vocabulary ignores case",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "github",
+        "written": "GitHub"
+      }
+    ],
+    "snippets": [],
+    "input": "GITHUB actions are failing on Github.",
+    "expected": "GitHub actions are failing on GitHub."
+  },
+  {
+    "name": "vocabulary with plus and hash signs",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "c plus plus",
+        "written": "C++"
+      },
+      {
+        "spoken": "c sharp",
+        "written": "C#"
+      }
+    ],
+    "snippets": [],
+    "input": "I write c plus plus and c sharp every day.",
+    "expected": "I write C++ and C# every day."
+  },
+  {
+    "name": "vocabulary starting with a dot",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": ".net",
+        "written": ".NET"
+      }
+    ],
+    "snippets": [],
+    "input": ".net rocks",
+    "expected": ".NET rocks"
+  },
+  {
+    "name": "under review: the space before a word starting with a dot is removed",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": ".net",
+        "written": ".NET"
+      }
+    ],
+    "snippets": [],
+    "input": "we use .net daily",
+    "expected": "we use.NET daily"
+  },
+  {
+    "name": "vocabulary written text is literal",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "price tag",
+        "written": "$1 \\ $0 plan"
+      }
+    ],
+    "snippets": [],
+    "input": "the price tag is wrong",
+    "expected": "the $1 \\ $0 plan is wrong"
+  },
+  {
+    "name": "accented vocabulary",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "cafe creme",
+        "written": "café crème"
+      }
+    ],
+    "snippets": [],
+    "input": "un cafe creme s'il vous plaît",
+    "expected": "un café crème s'il vous plaît"
+  },
+  {
+    "name": "accented vocabulary ignores case",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "étienne",
+        "written": "Étienne"
+      }
+    ],
+    "snippets": [],
+    "input": "ÉTIENNE et étienne arrivent.",
+    "expected": "Étienne et Étienne arrivent."
+  },
+  {
+    "name": "accented letters are part of a word",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "ete",
+        "written": "été"
+      }
+    ],
+    "snippets": [],
+    "input": "répete ete encore",
+    "expected": "répete été encore"
+  },
+  {
+    "name": "vocabulary after a french apostrophe",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "api",
+        "written": "API"
+      }
+    ],
+    "snippets": [],
+    "input": "l'api est prête",
+    "expected": "l'API est prête"
+  },
+  {
+    "name": "vocabulary beside emoji",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "github",
+        "written": "GitHub"
+      }
+    ],
+    "snippets": [],
+    "input": "\uD83D\uDE80github\uD83D\uDE80 is up",
+    "expected": "\uD83D\uDE80GitHub\uD83D\uDE80 is up"
+  },
+  {
+    "name": "equal length phrases keep their list order",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "abc",
+        "written": "def"
+      },
+      {
+        "spoken": "def",
+        "written": "ghi"
+      }
+    ],
+    "snippets": [],
+    "input": "say abc def",
+    "expected": "say ghi ghi"
+  },
+  {
+    "name": "extra spaces and spaced punctuation",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Hello   world ,  this  is   fine .",
+    "expected": "Hello world, this is fine."
+  },
+  {
+    "name": "leading and trailing commas",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": ", so anyway, we left,",
+    "expected": "so anyway, we left"
+  },
+  {
+    "name": "french spacing before punctuation is removed",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Tu viens demain ? Oui , bien sûr !",
+    "expected": "Tu viens demain? Oui, bien sûr!"
+  },
+  {
+    "name": "exact snippet with trailing period",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [
+      {
+        "trigger": "my signature",
+        "expansion": "Best regards,\nAlex Martin"
+      }
+    ],
+    "input": "My signature.",
+    "expected": "Best regards,\nAlex Martin"
+  },
+  {
+    "name": "snippet inside a sentence does not expand",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [
+      {
+        "trigger": "my signature",
+        "expansion": "Best regards,\nAlex Martin"
+      }
+    ],
+    "input": "Please add my signature to it.",
+    "expected": "Please add my signature to it."
+  },
+  {
+    "name": "snippet with exclamation marks",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [
+      {
+        "trigger": "sign off",
+        "expansion": "Thanks, and talk soon."
+      }
+    ],
+    "input": "Sign off!!",
+    "expected": "Thanks, and talk soon."
+  },
+  {
+    "name": "snippet expansion is never cleaned",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [
+      {
+        "trigger": "Test Line",
+        "expansion": "um,  keep   this new line "
+      }
+    ],
+    "input": "test line",
+    "expected": "um,  keep   this new line "
+  },
+  {
+    "name": "french snippet",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [
+      {
+        "trigger": "formule de politesse",
+        "expansion": "Cordialement,\nJérôme"
+      }
+    ],
+    "input": "Formule de politesse.",
+    "expected": "Cordialement,\nJérôme"
+  },
+  {
+    "name": "snippet matches before filler removal",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [
+      {
+        "trigger": "my signature",
+        "expansion": "Alex"
+      }
+    ],
+    "input": "um my signature",
+    "expected": "my signature"
+  },
+  {
+    "name": "verbatim keeps fillers and spacing",
+    "style": "verbatim",
+    "vocabulary": [
+      {
+        "spoken": "github",
+        "written": "GitHub"
+      }
+    ],
+    "snippets": [],
+    "input": "  Um, so, uh, I  said   github .  ",
+    "expected": "Um, so, uh, I  said   github ."
+  },
+  {
+    "name": "verbatim does not expand snippets",
+    "style": "verbatim",
+    "vocabulary": [],
+    "snippets": [
+      {
+        "trigger": "my signature",
+        "expansion": "Alex"
+      }
+    ],
+    "input": "my signature",
+    "expected": "my signature"
+  },
+  {
+    "name": "verbatim keeps layout words and line breaks",
+    "style": "verbatim",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "First.\nnew line Second.\n",
+    "expected": "First.\nnew line Second."
+  },
+  {
+    "name": "notes honors new line",
+    "style": "notes",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "First item. new line Second item.",
+    "expected": "First item.\nSecond item."
+  },
+  {
+    "name": "notes keeps transcript line breaks",
+    "style": "notes",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "milk\neggs\nbread",
+    "expected": "milk\neggs\nbread"
+  },
+  {
+    "name": "notes removes fillers",
+    "style": "notes",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "um milk,  eggs, uh, bread",
+    "expected": "milk, eggs, bread"
+  },
+  {
+    "name": "clean folds transcript lines",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "I printed the sample.\nThe labels are faint.\nThe width measures 19.41 millimeters.",
+    "expected": "I printed the sample. The labels are faint. The width measures 19.41 millimeters."
+  },
+  {
+    "name": "clean folds windows line endings",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "The build passed.\r\nThe deploy is next.",
+    "expected": "The build passed. The deploy is next."
+  },
+  {
+    "name": "clean keeps blank line paragraphs",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "First topic.\nStill first.\n\n\nSecond topic.\nStill second.",
+    "expected": "First topic. Still first.\n\nSecond topic. Still second."
+  },
+  {
+    "name": "clean keeps a bullet list",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Check these sizes:\n- 15 mm\n- 20 mm\n\nThen compare them.",
+    "expected": "Check these sizes:\n- 15 mm\n- 20 mm\n\nThen compare them."
+  },
+  {
+    "name": "clean keeps numbered steps",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "1. Check the label.\n2) Measure 19.41 mm.",
+    "expected": "1. Check the label.\n2) Measure 19.41 mm."
+  },
+  {
+    "name": "clean keeps headings quotes and tables",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "# Plan\n> quoted words\n| a | b |\nthen the rest\nof the text",
+    "expected": "# Plan\n> quoted words\n| a | b |\nthen the rest of the text"
+  },
+  {
+    "name": "explicit paragraph and line commands",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "First sentence. New paragraph Second sentence. New line Last line.",
+    "expected": "First sentence.\n\nSecond sentence.\nLast line."
+  },
+  {
+    "name": "french layout commands",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Bonjour à tous. Nouveau paragraphe Merci pour votre message. Nouvelle ligne, À bientôt.",
+    "expected": "Bonjour à tous.\n\nMerci pour votre message.\nÀ bientôt."
+  },
+  {
+    "name": "under review: line command inside ordinary words",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "We launched a new line of shoes.",
+    "expected": "We launched a\nof shoes."
+  },
+  {
+    "name": "code span stays exact",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Run `npm  run  build , um` first.",
+    "expected": "Run `npm  run  build , um` first."
+  },
+  {
+    "name": "fenced code stays exact",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "github",
+        "written": "GitHub"
+      }
+    ],
+    "snippets": [],
+    "input": "Use this:\n```python\nif ready:\n    print('um github')\n```\nThen check it.",
+    "expected": "Use this:\n```python\nif ready:\n    print('um github')\n```\nThen check it."
+  },
+  {
+    "name": "indented code stays exact",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Run this:\n\n    git  status , um\n    git push\n\nDone.",
+    "expected": "Run this:\n\n    git  status , um\n    git push\n\nDone."
+  },
+  {
+    "name": "url stays exact",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "github",
+        "written": "GitHub"
+      }
+    ],
+    "snippets": [],
+    "input": "um open https://example.com/um/github?q=a , then github",
+    "expected": "open https://example.com/um/github?q=a, then GitHub"
+  },
+  {
+    "name": "file path stays exact",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Edit src/app/um.ts , uh, then save C:\\temp\\um.txt .",
+    "expected": "Edit src/app/um.ts, then save C:\\temp\\um.txt."
+  },
+  {
+    "name": "function call and file name stay exact",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Call get_user_name(um, id) and check config.json , please.",
+    "expected": "Call get_user_name(id) and check config.json, please."
+  },
+  {
+    "name": "email address keeps its dotted parts",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Write to jean.dupont@example.com, um, about it.",
+    "expected": "Write to jean.dupont@example.com, about it."
+  },
+  {
+    "name": "decimal numbers stay exact",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "The width is 19.41 millimeters , not 19.4 .",
+    "expected": "The width is 19.41 millimeters, not 19.4."
+  },
+  {
+    "name": "explicit correction",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Send it Monday. correction: Send it Tuesday.",
+    "expected": "Send it Tuesday."
+  },
+  {
+    "name": "explicit correction with spaced colon",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Call Sam. Correction : call Alex.",
+    "expected": "call Alex."
+  },
+  {
+    "name": "french correction",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Rendez-vous mardi. Corrige : rendez-vous jeudi.",
+    "expected": "rendez-vous jeudi."
+  },
+  {
+    "name": "corrige without a colon is kept",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "euh, corrige le PowerShell.",
+    "expected": "corrige le PowerShell."
+  },
+  {
+    "name": "natural self correction stays visible",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Meet at three, no, at four.",
+    "expected": "Meet at three, no, at four."
+  },
+  {
+    "name": "under review: correction inside a sentence",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Tell him the correction: it is due Friday.",
+    "expected": "it is due Friday."
+  },
+  {
+    "name": "french fillers",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Euh, je voudrais, euhh, réserver une table pour deux.",
+    "expected": "je voudrais, réserver une table pour deux."
+  },
+  {
+    "name": "french dictation with vocabulary",
+    "style": "clean",
+    "vocabulary": [
+      {
+        "spoken": "marie",
+        "written": "Marie"
+      },
+      {
+        "spoken": "next cloud",
+        "written": "Nextcloud"
+      }
+    ],
+    "snippets": [],
+    "input": "euh envoie le fichier à marie par next cloud avant midi .",
+    "expected": "envoie le fichier à Marie par Nextcloud avant midi."
+  },
+  {
+    "name": "long english prose gains paragraphs",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "I spent the morning going through the support queue and most of the messages were about the same problem with the export button. People press it once and nothing seems to happen, so they press it again and end up with two identical files in their downloads folder. The fix is small because we only need to disable the button while the file is being prepared and show a short message underneath it. I also noticed that the date format changes depending on the browser language, which confuses anyone who shares a report with a colleague abroad. We talked about this with Dr. Lee last week and agreed that every exported file should use the same year, month and day order. After lunch I want to write the two changes down, ask someone to review them, and release both of them before the end of the week. If the review takes longer than expected we can ship the button change alone because it causes the most complaints right now. The date format can wait until Monday without hurting anybody, since the current files are still correct even though they look inconsistent.",
+    "expected": "I spent the morning going through the support queue and most of the messages were about the same problem with the export button. People press it once and nothing seems to happen, so they press it again and end up with two identical files in their downloads folder. The fix is small because we only need to disable the button while the file is being prepared and show a short message underneath it. I also noticed that the date format changes depending on the browser language, which confuses anyone who shares a report with a colleague abroad.\n\nWe talked about this with Dr. Lee last week and agreed that every exported file should use the same year, month and day order. After lunch I want to write the two changes down, ask someone to review them, and release both of them before the end of the week. If the review takes longer than expected we can ship the button change alone because it causes the most complaints right now. The date format can wait until Monday without hurting anybody, since the current files are still correct even though they look inconsistent."
+  },
+  {
+    "name": "long french prose gains paragraphs",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "Ce matin j'ai relu tous les messages du service client et la plupart parlaient encore du même problème avec le bouton d'exportation. Les gens appuient une fois, rien ne semble se passer, alors ils appuient encore et se retrouvent avec deux fichiers identiques sur leur ordinateur. La correction est simple parce qu'il suffit de désactiver le bouton pendant la préparation du fichier et d'afficher un petit message juste en dessous. J'ai aussi remarqué que le format de la date change selon la langue du navigateur, ce qui complique la vie de ceux qui partagent un rapport. Nous en avons parlé la semaine dernière et nous étions d'accord pour utiliser le même ordre dans tous les fichiers exportés, sans aucune exception. Après le repas je voudrais noter les deux changements, demander une relecture et publier le tout avant la fin de la semaine si possible. Si la relecture prend plus de temps que prévu, nous pourrons livrer seulement le bouton, puisque c'est lui qui provoque le plus de plaintes. Le format de la date peut attendre lundi sans gêner personne, car les fichiers actuels restent justes même s'ils ne se ressemblent pas.",
+    "expected": "Ce matin j'ai relu tous les messages du service client et la plupart parlaient encore du même problème avec le bouton d'exportation. Les gens appuient une fois, rien ne semble se passer, alors ils appuient encore et se retrouvent avec deux fichiers identiques sur leur ordinateur. La correction est simple parce qu'il suffit de désactiver le bouton pendant la préparation du fichier et d'afficher un petit message juste en dessous. J'ai aussi remarqué que le format de la date change selon la langue du navigateur, ce qui complique la vie de ceux qui partagent un rapport.\n\nNous en avons parlé la semaine dernière et nous étions d'accord pour utiliser le même ordre dans tous les fichiers exportés, sans aucune exception. Après le repas je voudrais noter les deux changements, demander une relecture et publier le tout avant la fin de la semaine si possible. Si la relecture prend plus de temps que prévu, nous pourrons livrer seulement le bouton, puisque c'est lui qui provoque le plus de plaintes. Le format de la date peut attendre lundi sans gêner personne, car les fichiers actuels restent justes même s'ils ne se ressemblent pas."
+  },
+  {
+    "name": "long prose stays together in notes",
+    "style": "notes",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample.",
+    "expected": "The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample."
+  },
+  {
+    "name": "prose under one hundred fifty words stays together",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample.",
+    "expected": "The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample. The printed label stays readable after measuring the sample."
+  },
+  {
+    "name": "no paragraph break after an abbreviation",
+    "style": "clean",
+    "vocabulary": [],
+    "snippets": [],
+    "input": "one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one ask Dr. Smith today. two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two. three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three.",
+    "expected": "one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one one ask Dr. Smith today. two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two two. three three three three three three three three three three three three three three three three three three three three three three three three three three three three three three."
+  }
+]
