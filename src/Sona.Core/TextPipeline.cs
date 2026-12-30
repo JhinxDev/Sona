@@ -21,13 +21,15 @@ public static partial class TextPipeline
         if (settings.Style == "Verbatim") return transcript.Trim();
         var literal = new List<string>();
         var text = Protected.Replace(transcript, m => { literal.Add(m.Value); return $"\uE000{literal.Count - 1}\uE001"; });
-        // A snippet expands only when the whole utterance matches an explicit trigger.
-        var snippet = settings.Snippets.FirstOrDefault(s => s.Trigger.Trim().Equals(text.Trim().TrimEnd('.', '!', '?'), StringComparison.OrdinalIgnoreCase));
+        // A snippet expands only when the whole utterance matches an explicit trigger, which may hold a literal such as "node.js".
+        var snippet = settings.Snippets.FirstOrDefault(s => s.Trigger.Trim().Equals(transcript.Trim().TrimEnd('.', '!', '?'), StringComparison.OrdinalIgnoreCase));
         if (snippet != null) return snippet.Expansion;
         text = RemoveFillers(text, settings.Language == "fr");
         foreach (var item in settings.Vocabulary.OrderByDescending(x => x.Spoken.Length))
         {
             if (string.IsNullOrWhiteSpace(item.Spoken)) continue;
+            // A literal stays as it was said, unless the vocabulary names exactly that literal.
+            for (var i = 0; i < literal.Count; i++) if (literal[i].Equals(item.Spoken.Trim(), StringComparison.OrdinalIgnoreCase)) literal[i] = item.Written;
             var source = text;
             text = Regex.Replace(source, @"(?<![\w])" + Regex.Escape(item.Spoken) + @"(?![\w])",
                 m => VocabularyRules.SplitsContraction(source, m.Index + m.Length) ? m.Value : item.Written, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

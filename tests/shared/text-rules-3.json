@@ -1,0 +1,9 @@
+[
+  {"name": "snippet trigger with a dotted name", "style": "clean", "vocabulary": [], "snippets": [{"trigger": "start node.js", "expansion": "npm run dev"}], "input": "Start node.js.", "expected": "npm run dev"},
+  {"name": "snippet trigger with a path", "style": "clean", "vocabulary": [], "snippets": [{"trigger": "open src/app", "expansion": "Open the source folder."}], "input": "Open src/app.", "expected": "Open the source folder."},
+  {"name": "snippet with a dotted name needs the whole utterance", "style": "clean", "vocabulary": [], "snippets": [{"trigger": "start node.js", "expansion": "npm run dev"}], "input": "Please start node.js now.", "expected": "Please start node.js now."},
+  {"name": "vocabulary corrects a dotted name", "style": "clean", "vocabulary": [{"spoken": "node.js", "written": "Node.js"}], "snippets": [], "input": "I moved it to node.js. It is faster.", "expected": "I moved it to Node.js. It is faster."},
+  {"name": "vocabulary leaves a longer dotted name alone", "style": "clean", "vocabulary": [{"spoken": "node.js", "written": "Node.js"}], "snippets": [], "input": "Open node.js.org first.", "expected": "Open node.js.org first."},
+  {"name": "vocabulary leaves code spans alone", "style": "clean", "vocabulary": [{"spoken": "node.js", "written": "Node.js"}], "snippets": [], "input": "Run `node.js` in the shell.", "expected": "Run `node.js` in the shell."},
+  {"name": "vocabulary leaves part of a URL alone", "style": "clean", "vocabulary": [{"spoken": "node", "written": "Node"}], "snippets": [], "input": "See https://example.com/node for node.", "expected": "See https://example.com/node for Node."}
+]

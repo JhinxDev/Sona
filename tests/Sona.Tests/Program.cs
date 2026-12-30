@@ -73,6 +73,7 @@ preferences = new Preferences { Engine = "FastCpu" }; preferences.Save(path);
 Check(Preferences.Load(path).Engine == "FastCpu", "Explicit CPU engine preference persists across relaunch");
 File.WriteAllText(path, "{\"Engine\":null}");
 Check(Preferences.Load(path).Engine == "Auto", "Malformed engine preference normalizes to the installed default"); File.Delete(path);
+Check(SnippetRules.Parse("one = first\r\ntwo = second\r\n").Select(x => x.Expansion).SequenceEqual(["first", "second"]), "Snippets typed on Windows lines keep no stray return character");
 foreach (var sample in new[] { new Snippet("path", @"C:\new-project"), new Snippet("literal", @"keep \n literal"), new Snippet("lines", "First.\r\n  Indented.\nLast."), new Snippet("a=b", "x=y"), new Snippet("spacing", "  keep both ends  ") })
     Check(SnippetRules.Parse(SnippetRules.Format(new[] { sample })).Single() == sample, "Bulk snippet round trip preserves " + sample.Trigger);
 
