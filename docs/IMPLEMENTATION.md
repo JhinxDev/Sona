@@ -461,7 +461,13 @@ keeps an installed build eligible for the in-app startup toggle. The receipt als
 carries the app version and source head; it is not a package receipt and is not
 used by the guarded live-upgrade tooling.
 
-Uninstall removes the app, its shortcuts, its uninstall registration and the
+Setup and Uninstall check the app's single-instance mutex (`AppMutex`) and ask
+for a running Sona to be quit; a silent run with suppressed messages stops
+instead. The guarded script upgrade quits Sona itself and does not use Setup.
+
+Uninstall removes the app, its shortcuts, its uninstall registration,
+`installation.json`, the `Sona` startup entry when it starts the uninstalled
+copy, and the
 engine files the installer placed under the runtime root. It preserves the user
 profile, drafts, history and downloaded model weights under
 `%LOCALAPPDATA%\Sona` (or a legacy `%LOCALAPPDATA%\Murmur` profile). A newer

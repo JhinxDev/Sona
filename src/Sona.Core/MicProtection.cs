@@ -161,6 +161,7 @@ public sealed class MicProtection(IVoiceProtectionTransport transport)
                 ownMute = false;
                 muteOwnedAfter = transport.ObservationVersion;
                 if (!await ConfirmMuteAsync(cancellation)) throw new IOException("Discord did not confirm the microphone mute. Undeafen Discord or reconnect in Settings, Discord; or turn call protection off to dictate.");
+                cancellation.ThrowIfCancellationRequested();
                 if (ownMute) { ApplyObservations(); if (manualOverrideVersion != overrideVersion) { acquisitionPending = false; return; } }
             }
             if (deafen && !state.Deafened)
@@ -168,6 +169,7 @@ public sealed class MicProtection(IVoiceProtectionTransport transport)
                 ownDeafen = false;
                 deafenOwnedAfter = transport.ObservationVersion;
                 if (!await ConfirmDeafenAsync(cancellation)) throw new IOException("Discord did not confirm incoming-audio silencing. Reconnect in Settings, Discord; or turn silence incoming off to dictate.");
+                cancellation.ThrowIfCancellationRequested();
                 if (ownDeafen) { ApplyObservations(); if (manualOverrideVersion != overrideVersion) { acquisitionPending = false; return; } }
             }
             acquisitionPending = false; Status = "Protecting recording";
@@ -177,27 +179,41 @@ public sealed class MicProtection(IVoiceProtectionTransport transport)
     // Discord can answer the first voice write of a session with the pre-change
     // settings. Confirm the real state, retry once exactly as a user action would,
     // and only then fail. Ownership is granted only for a state Sona actually set.
+    // A change that was sent may be applied even when nobody waits for the answer,
+    // so the write does not use the caller's token (Esc must not stop Sona from
+    // learning what it changed), and a command whose answer never arrives stays
+    // owned: the release reads the real state and restores only what is set.
     private async Task<bool> ConfirmMuteAsync(CancellationToken cancellation)
     {
-        if (await transport.SetMuteAsync(true, cancellation)) { ownMute = true; return true; }
-        var state = await transport.ReadAsync(cancellation); ApplyObservations();
-        if (state.Muted) { ownMute = true; return true; }
-        await Task.Delay(120, cancellation);
-        if (await transport.SetMuteAsync(true, cancellation)) { ownMute = true; return true; }
-        state = await transport.ReadAsync(cancellation); ApplyObservations();
-        ownMute = state.Muted;
-        return state.Muted;
+        cancellation.ThrowIfCancellationRequested();
+        try
+        {
+            if (await transport.SetMuteAsync(true, CancellationToken.None)) { ownMute = true; return true; }
+            var state = await transport.ReadAsync(cancellation); ApplyObservations();
+            if (state.Muted) { ownMute = true; return true; }
+            await Task.Delay(120, cancellation);
+            if (await transport.SetMuteAsync(true, CancellationToken.None)) { ownMute = true; return true; }
+            state = await transport.ReadAsync(cancellation); ApplyObservations();
+            ownMute = state.Muted;
+            return state.Muted;
+        }
+        catch (OperationCanceledException) { ownMute = true; throw; }
     }
     private async Task<bool> ConfirmDeafenAsync(CancellationToken cancellation)
     {
-        if (await transport.SetDeafenAsync(true, cancellation)) { ownDeafen = true; return true; }
-        var state = await transport.ReadAsync(cancellation); ApplyObservations();
-        if (state.Deafened) { ownDeafen = true; return true; }
-        await Task.Delay(120, cancellation);
-        if (await transport.SetDeafenAsync(true, cancellation)) { ownDeafen = true; return true; }
-        state = await transport.ReadAsync(cancellation); ApplyObservations();
-        ownDeafen = state.Deafened;
-        return state.Deafened;
+        cancellation.ThrowIfCancellationRequested();
+        try
+        {
+            if (await transport.SetDeafenAsync(true, CancellationToken.None)) { ownDeafen = true; return true; }
+            var state = await transport.ReadAsync(cancellation); ApplyObservations();
+            if (state.Deafened) { ownDeafen = true; return true; }
+            await Task.Delay(120, cancellation);
+            if (await transport.SetDeafenAsync(true, CancellationToken.None)) { ownDeafen = true; return true; }
+            state = await transport.ReadAsync(cancellation); ApplyObservations();
+            ownDeafen = state.Deafened;
+            return state.Deafened;
+        }
+        catch (OperationCanceledException) { ownDeafen = true; throw; }
     }
     private async Task ReleaseAsync(CancellationToken cancellation)
     {

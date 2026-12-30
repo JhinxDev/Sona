@@ -94,7 +94,7 @@ internal static class PersonalizationFixture
                         ((TabControl)Field("Pages")).SelectedIndex = 3; await Task.Delay(50); window.UpdateLayout();
                         var families = (WrapPanel)Field("ModelFamilies");
                         Check(families.Children.Count == 3 && ((TextBlock)Field("SelectedModelSummary")).Text.Contains("Whisper Large"), "Family navigation and selected-model summary are above scrolling content");
-                        Check(((WrapPanel)Field("ModelCards")).Children.Count == 6 && ((WrapPanel)Field("ModelCards")).Children.OfType<FrameworkElement>().All(x => x.ActualWidth <= 304), "Whisper renders six compact model cards");
+                        Check(((WrapPanel)Field("ModelCards")).Children.Count == 6 && ((WrapPanel)Field("ModelCards")).Children.OfType<FrameworkElement>().All(x => x.ActualWidth is >= 290 and < 640), "Whisper renders six model cards in columns that fill the page");
                         Capture("models-whisper.png");
                         ((Button)families.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(20);
                         Check(((WrapPanel)Field("ModelCards")).Children.Count == 2 && ((TextBlock)Field("SelectedModelSummary")).Text.Contains("Whisper"), "Browsing NVIDIA Parakeet/Nemotron does not change the selected Whisper model");

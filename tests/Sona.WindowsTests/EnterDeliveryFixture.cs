@@ -335,6 +335,57 @@ internal static class EnterDeliveryFixture
                         "Departing a RootWebArea draft-only window permanently blocks late capture");
                     window.TargetCaptureForTests = null;
 
+                    // A slow app reads the clipboard late, so the old clipboard comes back later.
+                    // That holds up neither Enter nor the next dictation.
+                    input = new Capture();
+                    original = original with { FocusEpoch = insertion.FocusEpoch };
+                    current = original; foreground = (original.Window, original.OwnerProcessId); copied = "";
+                    var oldClipboard = new TaskCompletionSource(); var waits = 0;
+                    var slow = new FakeDelivery { Unreadable = true };
+                    slow.Later = () => slow.Pastes > 0 && ++waits > 12 ? oldClipboard.Task : Task.CompletedTask;
+                    insertion.PasteTransportForTests = slow; window.ClipboardSequenceForTests = () => slow.Sequence;
+                    window.RecognitionForTests = (_, _) => Task.FromResult("Slow app draft.");
+                    Check(await window.BeginForTestsAsync(), "Slow app check begins fake capture");
+                    input.Emit(pcm);
+                    var slowStop = window.StopForTestsAsync();
+                    await Task.WhenAny(slowStop, Task.Delay(2000));
+                    Check(slowStop.IsCompleted && !pending.IsOpen && slow is { Enters: 0, Clipboard: "Slow app draft." },
+                        "Enter after an unconfirmed paste reaches the app while the draft is still on the clipboard");
+                    input = new Capture();
+                    window.RecognitionForTests = (_, _) => Task.FromResult("Next draft.");
+                    var startedAgain = await window.BeginShortcutForTestsAsync(hold: false);
+                    Check(startedAgain, "A new dictation starts while the old clipboard is on its way back");
+                    if (startedAgain)
+                    {
+                        input.Emit(pcm);
+                        // The paste of this one is refused, so it gets a recovery copy.
+                        current = original with { RuntimeId = [7] };
+                        var nextStop = window.StopForTestsAsync();
+                        await Task.Delay(200);
+                        Check(!nextStop.IsCompleted, "The next delivery waits until the old clipboard is back");
+                        oldClipboard.SetResult(); await nextStop;
+                        Check(slow.Clipboard == "fixture prior clipboard" && copied == "Next draft.", "The old clipboard comes back and the next draft still gets its recovery copy");
+                    }
+                    oldClipboard.TrySetResult(); await slowStop;
+
+                    // Sona's own Enter went out. The next Enter is the owner's.
+                    input = new Capture();
+                    original = original with { FocusEpoch = insertion.FocusEpoch };
+                    current = original;
+                    var later = new TaskCompletionSource();
+                    var sending = new FakeDelivery { Unreadable = true };
+                    sending.Later = () => sending.Enters > 0 ? later.Task : Task.CompletedTask;
+                    insertion.PasteTransportForTests = sending; window.ClipboardSequenceForTests = () => sending.Sequence;
+                    Check(await window.BeginForTestsAsync(), "Sent draft check begins fake capture");
+                    input.Emit(pcm);
+                    finish.Invoke(window, [admission?.Invoke(window, null) as long? ?? -1]);
+                    var sendStop = (Task)operation.GetValue(window)!;
+                    await Task.WhenAny(sendStop, Task.Delay(2000));
+                    Check(sendStop.IsCompleted && !pending.IsOpen && !pending.TryRequest() && sending.Clipboard == sending.Payload,
+                        "After Sona's own Enter the dictation is over, so the next Enter is not held back");
+                    later.SetResult(); await sendStop; await insertion.ClipboardReturn;
+                    Check(sending is { Enters: 1, Pastes: 1, Clipboard: "fixture prior clipboard" }, "Sona sends once and puts the old clipboard back");
+
                     Check(!window.IsVisible&&!window.OverlayForTests.IsVisible,"All Enter regression windows and pills stay suppressed");Array.Clear(pcm);
                 }catch(Exception error){failures.Add(error.ToString());}
                 finally{window?.CancelForTests();window?.RequestQuit();app.Shutdown();}
@@ -354,7 +405,7 @@ internal static class EnterDeliveryFixture
         public bool Paste(){Pastes++;AfterPaste?.Invoke();return true;}public bool Enter(){Enters++;return true;}public bool HoldAfterPaste{get;set;}public bool EnterHeld=>HoldAfterPaste&&(Pastes>0||Unicodes>0);
         public bool Unreadable{get;set;}
         public bool Partial{get;set;}
-        public Action? AfterPastedRead{get;set;}public string? ReadText(DraftTarget target){if(Pastes>0)AfterPastedRead?.Invoke();return Unreadable?null:Content+(Pastes>0||Unicodes>0?(Partial?Payload[..Math.Min(4,Payload.Length)]:Payload):"");}public Task Delay(int milliseconds){OnDelay?.Invoke(milliseconds);return Task.CompletedTask;}
+        public Func<Task>? Later;public Action? AfterPastedRead{get;set;}public string? ReadText(DraftTarget target){if(Pastes>0)AfterPastedRead?.Invoke();return Unreadable?null:Content+(Pastes>0||Unicodes>0?(Partial?Payload[..Math.Min(4,Payload.Length)]:Payload):"");}public Task Delay(int milliseconds){OnDelay?.Invoke(milliseconds);return Later?.Invoke()??Task.CompletedTask;}
     }
     internal sealed class Capture:IWaveIn{
         public bool Started,Disposed;public WaveFormat WaveFormat{get;set;}=new(16000,16,1);public event EventHandler<WaveInEventArgs>? DataAvailable;public event EventHandler<StoppedEventArgs>? RecordingStopped;

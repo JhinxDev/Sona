@@ -8,9 +8,10 @@ public partial class MainWindow
 {
     internal Func<byte[], CancellationToken, Task<string>>? RecognitionForTests { get; set; }
     internal Task StopForTestsAsync() => arguments.Contains("--test-ui") ? StopAsync() : Task.CompletedTask;
-    private async Task<string> RecognizeAsync(byte[] wav, CancellationToken token)
+    // A preview passes the token of its session: stopping a slow preview must not stop the model.
+    private async Task<string> RecognizeAsync(byte[] wav, CancellationToken token, CancellationToken? previewSession = null)
     {
-        try { return await WithModelProgressAsync(() => arguments.Contains("--test-ui") && RecognitionForTests != null ? RecognitionForTests(wav, token) : transcriber.RunAsync(wav, preferences, token), ModelPurpose.Speech, token); }
+        try { return await WithModelProgressAsync(() => arguments.Contains("--test-ui") && RecognitionForTests != null ? RecognitionForTests(wav, token) : transcriber.RunAsync(wav, preferences, token, previewSession), ModelPurpose.Speech, token); }
         finally { Array.Clear(wav); }
     }
     internal Task LiveOperationForTests => liveOperation;
@@ -65,11 +66,10 @@ public partial class MainWindow
                 var wav = capture.Snapshot(out var snapshotBytes);
                 if (wav == null) continue;
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-                deadline.CancelAfter(TimeSpan.FromSeconds(12));
                 lock (liveInferenceGate) liveInference = deadline;
                 try
                 {
-                    var raw = await RecognizeAsync(wav, deadline.Token);
+                    var raw = await RecognizeAsync(wav, deadline.Token, token);
                     token.ThrowIfCancellationRequested();
                     if (!ReferenceEquals(session, current) || !ReferenceEquals(liveDraft, review) || current.State is not (SessionState.Recording or SessionState.Transcribing)) break;
                     previewAudioBytes = snapshotBytes; previewOriginal = raw;

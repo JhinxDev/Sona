@@ -26,7 +26,8 @@ public partial class MainWindow
         next.Language = (string)((ComboBoxItem)SpeechLanguage.SelectedItem).Tag;
         next.Engine = TranscriptionEngine.SelectedIndex == 1 ? "FastCpu" : "Auto";
         next.Style = (string)((ComboBoxItem)DraftStyle.SelectedItem).Content;
-        next.Device = Device.SelectedItem is DeviceOption option ? option.Id : -1;
+        if (Device.SelectedItem is DeviceOption option) { next.DeviceName = option.Saved; next.Device = option.Missing ? preferences.Device : option.Id; }
+        else { next.DeviceName = ""; next.Device = -1; }
         next.SoundEffects = SoundEffects.IsChecked == true; next.PasteCompletedDraft = PasteCompletedDraft.IsChecked == true; next.EnterToSend = EnterToSend.IsChecked == true;
         next.LiveTranscription = LiveTranscription.IsChecked == true; next.AutoInsert = AutoInsert.IsChecked == true; next.InsertOnReturn = InsertOnReturn.IsChecked == true; next.CopyToClipboard = CopyToClipboard.IsChecked == true;
         next.CopyOnInsertionFailure = CopyOnInsertionFailure.IsChecked == true;
@@ -64,6 +65,7 @@ public partial class MainWindow
 
     private void RefreshSettingsActions()
     {
+        RefreshRetry(); RefreshModelActions();
         if (SavePreferencesButton == null || CleanupIdleChoice.SelectedItem == null || SpeechLanguage.SelectedItem == null) return;
         var next = ReadGeneralPreferences();
         PreferencesSaveBar.Visibility = HasUnsavedGeneralSettings(next) ? Visibility.Visible : Visibility.Collapsed;
@@ -98,13 +100,13 @@ public partial class MainWindow
         var setupNeeded = !cleanupModel.AvailableFor(next);
         var cleanupResident = cleanupModel.LoadedBackend != null || cleanupModel.CleanupPending;
         InstallCleanupButton.Visibility = setupNeeded && !cleanupInstalling ? Visibility.Visible : Visibility.Collapsed;
-        InstallCleanupButton.IsEnabled = !SettingsBusy;
+        InstallCleanupButton.IsEnabled = !CleanupBusy;
         var selectedBackend = CleanupAssets.ResolveBackend(preferences.CleanupEngine);
         LoadCleanupButton.Visibility = !cleanupModel.CleanupPending && (cleanupModel.LoadedBackend != selectedBackend || cleanupModel.LoadedModelId != selectedCleanupModel) ? Visibility.Visible : Visibility.Collapsed;
-        LoadCleanupButton.IsEnabled = !SettingsBusy && preferences.CleanupEnabled && preferences.Style != "Verbatim" && cleanupModel.AvailableFor(preferences);
+        LoadCleanupButton.IsEnabled = !CleanupBusy && preferences.CleanupEnabled && preferences.Style != "Verbatim" && cleanupModel.AvailableFor(preferences);
         LoadCleanupButton.ToolTip = preferences.CleanupEnabled ? "Load the saved cleanup backend." : "Enable cleanup and save preferences first.";
         UnloadCleanupButton.Visibility = cleanupResident ? Visibility.Visible : Visibility.Collapsed;
-        UnloadCleanupButton.IsEnabled = !SettingsBusy;
+        UnloadCleanupButton.IsEnabled = !CleanupBusy;
         CancelCleanupSetupButton.Visibility = cleanupInstalling || CleanupAssets.CleanupPending ? Visibility.Visible : Visibility.Collapsed;
         CancelCleanupSetupButton.Content = cleanupInstalling ? "Cancel setup" : "Retry setup file cleanup";
         CancelCleanupSetupButton.IsEnabled = cleanupInstalling || !SettingsBusy;

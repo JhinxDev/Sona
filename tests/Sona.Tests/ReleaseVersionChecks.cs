@@ -29,6 +29,14 @@ internal static class ReleaseVersionChecks
         var preview = ReleaseVersion.LatestPublished(list, includePreviews: true);
         check(preview?.Version == new Version(0, 6, 0) && preview.Preview, "Preview installs find the newest published preview installer regardless of list order");
         check(ReleaseVersion.LatestPublished(list, includePreviews: false)?.Version == new Version(0, 4, 0), "Stable installs exclude previews, drafts and incomplete uploads");
+        var longNotes = JsonSerializer.SerializeToUtf8Bytes(Enumerable.Range(1, 10).Select(minor => new
+        {
+            tag_name = "v0." + minor + ".0", html_url = "https://github.com/JhinxDev/Sona/releases/tag/v0." + minor + ".0", draft = false, prerelease = false,
+            body = new string('n', 30_000),
+            assets = new[] { new { name = "Sona-Setup-0." + minor + ".0.exe", state = "uploaded", size = 123,
+                browser_download_url = "https://github.com/JhinxDev/Sona/releases/download/v0." + minor + ".0/Sona-Setup-0." + minor + ".0.exe" } }
+        }));
+        check(longNotes.Length > 4 * 64 * 1024 && ReleaseVersion.LatestPublished(longNotes, false)?.Version == new Version(0, 10, 0), "A release list larger than 64 KiB is still read");
         check(ReleaseVersion.LatestPublished("[]"u8.ToArray(), true) == null, "An empty public release list has no update");
         var unsafeList = JsonSerializer.SerializeToUtf8Bytes(new[] { Published("v0.7.0", download: "https://example.com/file.exe") });
         check(ReleaseVersion.LatestPublished(unsafeList, true) == null, "An installer link outside the exact Sona release is rejected");

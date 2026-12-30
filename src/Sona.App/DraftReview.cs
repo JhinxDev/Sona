@@ -19,6 +19,7 @@ public partial class MainWindow
         try
         {
             HistoryStore.Save(SavedDraftPath, saved);
+            savedDraftWritePending = false;
             historyEntries.RemoveAll(x => x.Id == item.Id); historyEntries.Insert(0, item); historySelection = item.Id; RefreshHistory(); SaveHistory();
             DraftReviewResult.Text = "Draft saved on this device, including original and corrected text. Open it from History.";
             ReviewCorrections_Click(sender, e);
@@ -38,6 +39,7 @@ public partial class MainWindow
                 if (recent.Any(x => x.Id == item.Id)) HistoryStore.Save(HistoryPath, recent.Where(x => x.Id != item.Id));
             }
             HistoryStore.Save(SavedDraftPath, historyEntries.Where(x => x.Saved && x.Id != item.Id));
+            savedDraftWritePending = false;
             historyEntries.RemoveAll(x => x.Id == item.Id); if (historySelection == item.Id) { historySelection = null; suppressCurrentDraftHistory = true; } RefreshHistory();
             HistoryResult.Text = "Saved record removed. The current editable draft was preserved.";
         }

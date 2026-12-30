@@ -6,7 +6,7 @@ AppPathsChecks.Run(Check);
 HistoryPreservationChecks.Run(Check);
 ReturnWaitChecks.Run(Check);
 var preferences = new Preferences();
-Check(TextPipeline.Apply("Um, review codex with github.", preferences) == "review Codex with GitHub.", "Fillers and explicit vocabulary");
+Check(TextPipeline.Apply("Um, review codex with github.", preferences) == "Review Codex with GitHub.", "Fillers and explicit vocabulary");
 Check(TextPipeline.Apply("Keep `um github` and https://example.com/um plus foo_bar.", preferences) == "Keep `um github` and https://example.com/um plus foo_bar.", "Protected code paths and URLs");
 Check(TextPipeline.Apply("euh, corrige le PowerShell.", preferences) == "corrige le PowerShell.", "French filler and technical term");
 Check(TextPipeline.Apply("review my changes.", preferences) == preferences.Snippets[0].Expansion, "Explicit full utterance snippet");
@@ -73,6 +73,7 @@ preferences = new Preferences { Engine = "FastCpu" }; preferences.Save(path);
 Check(Preferences.Load(path).Engine == "FastCpu", "Explicit CPU engine preference persists across relaunch");
 File.WriteAllText(path, "{\"Engine\":null}");
 Check(Preferences.Load(path).Engine == "Auto", "Malformed engine preference normalizes to the installed default"); File.Delete(path);
+Check(SnippetRules.Parse("one = first\r\ntwo = second\r\n").Select(x => x.Expansion).SequenceEqual(["first", "second"]), "Snippets typed on Windows lines keep no stray return character");
 foreach (var sample in new[] { new Snippet("path", @"C:\new-project"), new Snippet("literal", @"keep \n literal"), new Snippet("lines", "First.\r\n  Indented.\nLast."), new Snippet("a=b", "x=y"), new Snippet("spacing", "  keep both ends  ") })
     Check(SnippetRules.Parse(SnippetRules.Format(new[] { sample })).Single() == sample, "Bulk snippet round trip preserves " + sample.Trigger);
 
@@ -220,7 +221,9 @@ duringReleaseVoice.DuringUndeafen = () => { duringReleaseVoice.Observe(false, fa
 await duringReleaseController.SetSourcesAsync(Array.Empty<string>(), default);
 Check(duringReleaseVoice.State.Muted && !duringReleaseVoice.State.Deafened && !duringReleaseController.OwnsChanges, "Manual re-mute during undeafen acknowledgement is preserved before deciding to unmute");
 var retryVoice = new FakeVoice(); var retryController = new MicProtection(retryVoice); await retryController.ConfigureAsync(true, 1, default); await retryController.SetSourcesAsync(new[] { "retry" }, default);
-retryVoice.RejectRelease = true; await retryController.SetSourcesAsync(Array.Empty<string>(), default); await Task.Delay(30);
+retryVoice.RejectRelease = true; await retryController.SetSourcesAsync(Array.Empty<string>(), default);
+// The restoration runs a moment later on another thread, which a busy PC can hold up.
+for (var wait = 0; wait < 300 && !retryController.Status.Contains("retry"); wait++) await Task.Delay(10);
 Check(retryController.OwnsChanges && retryController.Status.Contains("retry"), "Failed delayed restoration retains ownership and surfaces retry state");
 retryVoice.RejectRelease = false; await retryController.SetSourcesAsync(Array.Empty<string>(), default);
 Check(!retryVoice.State.Muted && !retryVoice.State.Deafened && !retryController.OwnsChanges, "Idle polling retries failed delayed voice restoration");
@@ -304,6 +307,16 @@ Check(genuinelyHeld.Tick(230).Action == HoldAction.None, "SyncReleasedKeys prese
 PersonalizationChecks.Run(Check);
 ProfessionalChecks.Run(Check);
 ReleaseVersionChecks.Run(Check);
+TextRuleFileChecks.Run(Check);
+await DownloadChecks.RunAsync(Check);
+Check(!new Preferences().Vocabulary.Any(v => v.Spoken == "next cloud"), "A new profile does not rewrite the ordinary words next cloud");
+var keptVocabulary = Path.Combine(Path.GetTempPath(), "sona-kept-vocabulary-" + Guid.NewGuid() + ".json");
+File.WriteAllText(keptVocabulary, "{\"Vocabulary\":[{\"Spoken\":\"next cloud\",\"Written\":\"Nextcloud\"}]}");
+Check(Preferences.Load(keptVocabulary).Vocabulary.Single() == new Replacement("next cloud", "Nextcloud"), "An existing profile keeps its saved next cloud rule"); File.Delete(keptVocabulary);
+var modelRanForFillers = false;
+var fillerOnly = await CleanupProcessor.RunAsync("Um, uh.", cleanupPrefs, "Codex", (prompt, ct) => { modelRanForFillers = true; return Task.FromResult("."); }, CancellationToken.None);
+Check(fillerOnly.Text == "" && !fillerOnly.Applied && !modelRanForFillers, "An utterance of fillers stays empty without asking the cleanup model");
+await DictationFixChecks.RunAsync(Check);
 Console.WriteLine($"{count} checks passed.");
 
 sealed class FakeVoice : IVoiceProtectionTransport

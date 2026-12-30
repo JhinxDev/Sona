@@ -487,7 +487,7 @@ The local whisper-server hint list is bounded to sixty unique entries; vocabular
 storage remains bounded to two hundred. Other call platforms are not supported.
 
 GitHub release checks use an optional startup/12-hour poll of public metadata,
-a total ten-second deadline, a 64 KiB bound, strict stable-version and release URL
+a total ten-second deadline, a 2 MB bound, strict stable-version and release URL
 validation, no credentials or redirects, and no automatic installation. Eighteen
 offline parser checks cover malformed, foreign and prerelease metadata. Until
 the repository has a public release, a 404 is reported as unavailable, not current.

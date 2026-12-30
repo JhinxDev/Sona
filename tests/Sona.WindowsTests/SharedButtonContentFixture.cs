@@ -5,6 +5,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Sona.App;
+using Sona.Core;
 
 internal static class SharedButtonContentFixture
 {
@@ -35,6 +36,16 @@ internal static class SharedButtonContentFixture
                     Check(plain.ActualHeight >= 30 && primary.ActualHeight >= 30 && Descendants(plain).OfType<TextBlock>().Any(text => text.Text == "Plain action") && Descendants(primary).OfType<TextBlock>().Any(text => text.Text == "Primary action"), "Plain and primary string buttons still render their actual readable labels");
                     Check(Descendants(composite).Contains(content) && Descendants(composite).Contains(dot) && Descendants(composite).Contains(label) && dot.ActualWidth == 7 && dot.ActualHeight == 7 && label.ActualWidth > 0 && label.ActualHeight > 0, "Button ContentPresenter renders the actual dot and Whisper label instead of a StackPanel type name");
                     Check(Descendants(composite).OfType<TextBlock>().All(text => !text.Text.Contains("System.Windows.Controls", StringComparison.Ordinal)), "Composite button exposes no framework type name as product text");
+                    foreach (var theme in ThemeCatalog.All)
+                    {
+                        ThemeManager.Apply(theme.Id); // Elements outside a window do not follow a theme change, so each theme gets its own.
+                        var strong = new Button { Content = "Primary", Style = (Style)app.Resources["PrimaryButton"] }; var quiet = new Button { Content = "Quiet", Style = (Style)app.Resources["QuietButton"] }; var normal = new Button { Content = "Plain" };
+                        var row = new StackPanel(); row.Children.Add(strong); row.Children.Add(quiet); row.Children.Add(normal); row.Measure(new Size(320, 200)); row.Arrange(new Rect(0, 0, 320, 200)); row.UpdateLayout();
+                        Color TextColor(Button button) => ((SolidColorBrush)Descendants(button).OfType<TextBlock>().First().Foreground).Color;
+                        Color Resource(string key) => ((SolidColorBrush)app.Resources[key]).Color;
+                        Check(TextColor(strong) == Resource("PrimaryInk") && TextColor(quiet) == Resource("Muted") && TextColor(normal) == Resource("Ink"), theme.Id + " buttons draw their text in the button's own colour");
+                    }
+                    ThemeManager.Apply("amethyst");
                     Check(app.StartupCallbackObserved && app.MainWindow == null, "Native presentation fixture starts no production window or services");
                     var bitmap = new RenderTargetBitmap(320, (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32); bitmap.Render(root);
                     var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap)); using var stream = File.Create(System.IO.Path.Combine(output, "shared-buttons.png")); encoder.Save(stream);

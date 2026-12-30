@@ -153,6 +153,10 @@ Keep **Always replace the clipboard with completed dictation** off to preserve
 what you copied before speaking. This optional explicit override remains off
 by default. The completed-paste path temporarily stages the draft, then restores
 the previous clipboard, including when Enter is withheld or readback is uncertain.
+After a paste that cannot be confirmed, the draft stays there until 2.5 seconds
+after Ctrl+V, so a slow app still finds it. That wait runs in the background:
+dictation, Enter and Quit work meanwhile, and the next paste and Quit let the
+restore finish first.
 Temporary text opts out of Windows clipboard history and cloud clipboard sync.
 A newer clipboard copy made during processing or restoration always wins.
 Restoration retries a temporary clipboard lock at most twice; a persistent

@@ -124,12 +124,15 @@ internal static class CleanupAssets
         if (engine is not ("Auto" or "Cpu")) throw new ArgumentException("Unknown cleanup engine.");
         if (!await installGate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException("A cleanup download is already running.");
         var owned = new List<string>();
+        FileStream? folder = null;
         try
         {
             if (CleanupPending) throw new IOException("A partial cleanup download is still releasing. Retry download cleanup first.");
             var model = CleanupModelCatalog.Resolve(modelId);
             var modelPath = ModelPathFor(model.Id);
             Directory.CreateDirectory(Root); CheckPlainPath(Root);
+            folder = PartialDownloads.Lock(Root);
+            PartialDownloads.RemoveStale(Root, ".download-", ".runtime-");
             Directory.CreateDirectory(Path.GetDirectoryName(modelPath)!); CheckPlainPath(Path.GetDirectoryName(modelPath)!);
             // GPU/VRAM is the owner's preferred installation. CPU/RAM remains
             // an explicit download choice for hardware without NVIDIA CUDA.
@@ -139,12 +142,11 @@ internal static class CleanupAssets
             var runtime = RuntimePath(backend);
             var runtimeReady = Directory.Exists(runtime) && File.Exists(Path.Combine(runtime, ManifestName)) && await VerifyRuntimeAsync(backend, token).ConfigureAwait(false);
             if (Directory.Exists(runtime) && !runtimeReady) throw new IOException("The existing cleanup runtime differs or has no integrity manifest and was preserved.");
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromMinutes(30));
             using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
             if (!File.Exists(modelPath))
             {
                 var partial = Path.Combine(Root, ".download-" + Guid.NewGuid().ToString("N")); owned.Add(partial);
-                await DownloadAsync(client, model.DownloadUrl, model.Bytes, model.Sha256, partial, progress, deadline.Token).ConfigureAwait(false);
+                await DownloadAsync(client, model.DownloadUrl, model.Bytes, model.Sha256, partial, progress, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested(); File.Move(partial, modelPath, false); owned.Remove(partial);
             }
             if (!runtimeReady)
@@ -153,11 +155,11 @@ internal static class CleanupAssets
                 foreach (var asset in Archives(backend))
                 {
                     var zip = Path.Combine(Root, ".download-" + Guid.NewGuid().ToString("N")); owned.Add(zip);
-                    await DownloadAsync(client, asset.Url, asset.Bytes, asset.Sha256, zip, progress, deadline.Token).ConfigureAwait(false);
-                    await ExtractAsync(zip, stage, deadline.Token).ConfigureAwait(false);
+                    await DownloadAsync(client, asset.Url, asset.Bytes, asset.Sha256, zip, progress, token).ConfigureAwait(false);
+                    await ExtractAsync(zip, stage, token).ConfigureAwait(false);
                     File.Delete(zip); owned.Remove(zip);
                 }
-                await WriteManifestAtAsync(stage, backend, deadline.Token).ConfigureAwait(false);
+                await WriteManifestAtAsync(stage, backend, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested(); Directory.Move(stage, runtime); owned.Remove(stage);
             }
             progress?.Report(100);
@@ -174,7 +176,7 @@ internal static class CleanupAssets
                 }
                 if (cleanupFailure != null) throw new IOException("A partial cleanup download is still locked. Retry download cleanup.", cleanupFailure);
             }
-            finally { installGate.Release(); }
+            finally { folder?.Dispose(); installGate.Release(); }
         }
     }
     private static async Task DeleteOwnedPartialAsync(string path)
@@ -205,7 +207,7 @@ internal static class CleanupAssets
     private static async Task DownloadAsync(HttpClient client, string url, long expectedBytes, string expectedHash, string destination, IProgress<int>? progress, CancellationToken token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url); request.Headers.UserAgent.ParseAdd("Sona-local-cleanup/1");
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        using var response = await DownloadStall.SendAsync(client, request, token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength is long length && length != expectedBytes) throw new IOException("Cleanup download size differs from its pinned catalog.");
         await using var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
@@ -215,7 +217,7 @@ internal static class CleanupAssets
         try
         {
             int read;
-            while ((read = await source.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
+            while ((read = await DownloadStall.ReadAsync(source, buffer, token).ConfigureAwait(false)) != 0)
             {
                 total += read; if (total > expectedBytes) throw new IOException("Cleanup download exceeded its pinned size.");
                 hash.AppendData(buffer, 0, read); await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);

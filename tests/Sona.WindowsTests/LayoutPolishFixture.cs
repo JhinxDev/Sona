@@ -64,9 +64,8 @@ internal static class LayoutPolishFixture
                     Check(result.Visibility==Visibility.Collapsed,"Empty model feedback reserves no space");
                     result.Text="Download cancelled. Partial data was removed.";await Layout();
                     Check(result.IsVisible&&result.ActualHeight>0,"Nonempty model feedback becomes visible");
-                    var compact=Field<ScrollViewer>("ModelsScroll");compact.ScrollToEnd();await Layout();
-                    var resultBottom=result.TransformToAncestor(compact).Transform(new Point(0,result.ActualHeight)).Y;
-                    Check(resultBottom<=compact.ActualHeight&&resultBottom>0,"Compact scrolling reaches the complete feedback row");Capture("models-compact-footer");
+                    var bottom=result.TransformToAncestor(window).Transform(new Point(0,result.ActualHeight)).Y;var cards=Field<ScrollViewer>("ModelsScroll").TransformToAncestor(window).Transform(new Point(0,0)).Y;
+                    Check(bottom>0&&bottom<=cards,"Model feedback stands above the cards, in view without scrolling");Capture("models-compact-feedback");
                     result.Text="";await Layout();Check(result.Visibility==Visibility.Collapsed,"Clearing feedback removes its space again");
                     Check(!Field<Button>("RecordButton").IsEnabled,"Fixture recording remains disabled");
                     Check(GetForegroundWindow()==foreground,"Native captures preserve the foreground application");

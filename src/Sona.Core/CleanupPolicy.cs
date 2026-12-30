@@ -6,12 +6,20 @@ namespace Sona.Core;
 public static class CleanupPolicy
 {
     private static readonly Regex Words = new(@"[\p{L}\p{N}_]+", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+    private const string Retraction = @"wait[,\s]+actually|actually\s+do(?!\s+not\b)|no[,\s]+wait|sorry\s+do(?!\s+not\b)|finalement\s+(?:oui|utilise|gardons|fais)";
+    // An explicit self-repair. Only this lets the model drop a protected number or name, so
+    // ordinary words such as "like", "actually" or "en fait" do not belong here.
     private static readonly Regex RepairCue = new(
-        @"(?:\b(?:um+|uh+|erm|euh+|like|basically|literally|actually|correction|corrige|sorry|scratch that|make that|wait no|no wait|non attends|plut\u00f4t|en fait|finalement|i mean|je veux dire|or rather|rather)\b|,\s*(?:no|non)\b)",
+        @"(?:\b(?:" + Retraction + @"|sorry|scratch that|make that|wait[,\s]+no|non attends|ou plut\u00f4t|i mean|je veux dire|or rather)\b|(?:^|[.!?…,;\n][""'»”’)\]]*)\s*(?:correction|corrige)\s*[:,]|,\s*(?:no|non)\b)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(50));
+    // Speech that is not yet tidy. It goes to the model, with every preservation check still on.
+    private static readonly Regex Untidy = new(
+        @"\b(?:um+|uh+|erm|euh+|like|basically|literally|actually|correction|corrige|rather|plut\u00f4t|en fait|finalement)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(50));
     private static readonly Regex PositiveRetract = new(
-        @"\b(?:wait\s+actually|actually\s+do|no\s+wait|sorry\s+do|finalement\s+(?:oui|utilise|gardons|fais))\b",
+        @"\b(?:" + Retraction + @")\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         TimeSpan.FromMilliseconds(50));
     private static readonly Regex ListCue = new(
@@ -46,7 +54,7 @@ public static class CleanupPolicy
             text[..^1].IndexOfAny(['.', '!', '?', '\r', '\n', ';', ':', '[', ']', '{', '}', '<', '>']) >= 0) return false;
         try
         {
-            if (RepairCue.IsMatch(text) || ListCue.IsMatch(text)) return false;
+            if (RepairCue.IsMatch(text) || Untidy.IsMatch(text) || ListCue.IsMatch(text)) return false;
             var words = Words.Matches(text);
             if (words.Count is 0 or > 28) return false;
             for (var i = 1; i < words.Count; i++)

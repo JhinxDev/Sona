@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Sona.Core;
 
 namespace Sona.App.Audio;
 
@@ -103,11 +104,13 @@ internal static class TranscribeAssets
     {
         if (!await installGate.WaitAsync(0, token).ConfigureAwait(false)) throw new IOException("A Qwen3-ASR runtime download is already running.");
         var owned = new List<string>();
+        FileStream? folder = null;
         try
         {
             if (CleanupPending) throw new IOException("Retry Transcribe partial download cleanup first.");
             CheckPlainPath(Root); Directory.CreateDirectory(Root); CheckPlainPath(Root);
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromMinutes(30));
+            folder = PartialDownloads.Lock(Root);
+            PartialDownloads.RemoveStale(Root, ".download-", ".runtime-");
             var runtime = RuntimePath(cuda); CheckPlainPath(runtime);
             if (File.Exists(runtime)) throw new IOException("An existing Transcribe runtime path was preserved.");
             if (Directory.Exists(runtime))
@@ -120,24 +123,24 @@ internal static class TranscribeAssets
             var mainArchive = cuda ? CudaArchive : CpuArchive;
             var mainDownload = Path.Combine(Root, ".download-" + Guid.NewGuid().ToString("N"));
             owned.Add(mainDownload);
-            await DownloadAsync(client, mainArchive, mainDownload, cuda ? new Progress<int>(p => progress?.Report(p / 2)) : progress, deadline.Token).ConfigureAwait(false);
+            await DownloadAsync(client, mainArchive, mainDownload, cuda ? new Progress<int>(p => progress?.Report(p / 2)) : progress, token).ConfigureAwait(false);
 
             string? cudartDownload = null;
             if (cuda)
             {
                 cudartDownload = Path.Combine(Root, ".download-" + Guid.NewGuid().ToString("N"));
                 owned.Add(cudartDownload);
-                await DownloadAsync(client, CudaRuntimeZip, cudartDownload, new Progress<int>(p => progress?.Report(50 + p * 40 / 100)), deadline.Token).ConfigureAwait(false);
+                await DownloadAsync(client, CudaRuntimeZip, cudartDownload, new Progress<int>(p => progress?.Report(50 + p * 40 / 100)), token).ConfigureAwait(false);
             }
 
             var stage = Path.Combine(Root, ".runtime-" + Guid.NewGuid().ToString("N"));
             owned.Add(stage);
             Directory.CreateDirectory(stage);
-            await ExtractTarGzAsync(mainDownload, stage, mainArchive, deadline.Token).ConfigureAwait(false);
-            if (cudartDownload != null) await ExtractCudaZipAsync(cudartDownload, stage, deadline.Token).ConfigureAwait(false);
-            await WriteManifestAtAsync(stage, cuda, deadline.Token).ConfigureAwait(false);
-            if (!await VerifyAtAsync(stage, cuda, deadline.Token).ConfigureAwait(false)) throw new IOException("Transcribe staging integrity verification failed.");
-            deadline.Token.ThrowIfCancellationRequested(); CheckPlainPath(runtime);
+            await ExtractTarGzAsync(mainDownload, stage, mainArchive, token).ConfigureAwait(false);
+            if (cudartDownload != null) await ExtractCudaZipAsync(cudartDownload, stage, token).ConfigureAwait(false);
+            await WriteManifestAtAsync(stage, cuda, token).ConfigureAwait(false);
+            if (!await VerifyAtAsync(stage, cuda, token).ConfigureAwait(false)) throw new IOException("Transcribe staging integrity verification failed.");
+            token.ThrowIfCancellationRequested(); CheckPlainPath(runtime);
             Directory.Move(stage, runtime); owned.Remove(stage);
             progress?.Report(100);
         }
@@ -153,7 +156,7 @@ internal static class TranscribeAssets
                 }
                 if (failure != null) throw new IOException("A Transcribe partial is still locked. Retry download cleanup.", failure);
             }
-            finally { installGate.Release(); }
+            finally { folder?.Dispose(); installGate.Release(); }
         }
     }
 
@@ -206,7 +209,7 @@ internal static class TranscribeAssets
     {
         CheckPlainPath(path);
         using var request = new HttpRequestMessage(HttpMethod.Get, asset.Url); request.Headers.UserAgent.ParseAdd("Sona-Transcribe/1");
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        using var response = await DownloadStall.SendAsync(client, request, token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength is long length && length != asset.Bytes) throw new IOException("Transcribe archive size differs from its pin.");
         await using var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
@@ -216,7 +219,7 @@ internal static class TranscribeAssets
         try
         {
             int read;
-            while ((read = await source.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
+            while ((read = await DownloadStall.ReadAsync(source, buffer, token).ConfigureAwait(false)) != 0)
             {
                 total += read; if (total > asset.Bytes) throw new IOException("Transcribe download exceeded its pinned size.");
                 hash.AppendData(buffer, 0, read); await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);

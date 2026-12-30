@@ -7,11 +7,25 @@ namespace Sona.Core;
 internal static class DictationLayout
 {
     private static readonly Regex Structure = new(@"^\s*(?:[-*+•]\s|\d+[.)]\s|\#{1,6}\s|>|\||[\uE000]\d+[\uE001]\s*$)", RegexOptions.CultureInvariant);
-    private static readonly Regex ParagraphCommand = new(@"\b(?:new paragraph|nouveau paragraphe)\b[,.]?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    private static readonly Regex LineCommand = new(@"\b(?:new line|nouvelle ligne)\b[,.]?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // "Add a new line of code" talks about a line. After a determiner or possessive, before "of" or
+    // "de", or as part of a hyphenated word, the phrase stays as ordinary words. French phrases look
+    // only at French determiners, because "a" in "il y a" is a verb.
+    private const string FrenchDeterminers = "un|une|le|la|les|ce|cet|cette|ces|chaque|notre|votre|nos|vos|mon|ma|mes|ton|ta|tes|son|sa|ses|leur|leurs|quel|quelle|aucun|aucune|autre|de|du|au";
+    private const string AllDeterminers = "a|an|the|this|that|these|those|each|every|another|any|some|no|its|our|my|your|his|her|their|whose|which|brand|" + FrenchDeterminers;
+    private static readonly Regex ParagraphCommand = Command("new paragraph", "nouveau paragraphe");
+    private static readonly Regex LineCommand = Command("new line", "nouvelle ligne");
     private static readonly Regex SentenceEnd = new(@"(?<=[.!?]) +(?=[\p{Lu}\p{N}])", RegexOptions.CultureInvariant);
     private static readonly Regex Word = new(@"\S+", RegexOptions.CultureInvariant);
     private static readonly Regex Abbreviation = new(@"\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc)\.$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static Regex Command(string english, string french)
+    {
+        static string NotNamed(string determiners) =>
+            @"(?<!(?<![\p{L}\p{M}\p{N}_-])(?:" + determiners + @")[ \t]+[""“«]?[ \t]*)(?<![\p{L}]['’]s[ \t]+)(?<![\p{L}\p{M}\p{N}_-])";
+        const string notContinued = @"(?![\p{L}\p{M}\p{N}_-])(?![ \t]+(?:of|de)(?![\p{L}\p{M}\p{N}_-])|[ \t]+d['’])";
+        return new("(?:" + NotNamed(AllDeterminers) + english + "|" + NotNamed(FrenchDeterminers) + french + ")" + notContinued + "[,.]?",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
 
     public static string Apply(string text, string style)
     {

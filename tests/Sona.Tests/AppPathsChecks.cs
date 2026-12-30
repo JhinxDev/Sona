@@ -1,9 +1,15 @@
+using System.Text.RegularExpressions;
 using Sona.Core;
 
 internal static class AppPathsChecks
 {
     public static void Run(Action<bool, string> check)
     {
+        // Setup and Uninstall wait for a running Sona only when they look for the name it really holds.
+        var installer = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "shared", "Sona.iss"));
+        var held = Regex.Match(installer[installer.IndexOf("#else", StringComparison.Ordinal)..], "#define MyAppMutex \"([^\"]+)\"").Groups[1].Value;
+        check(installer.Contains("AppMutex={#MyAppMutex}") && "Local\\" + held.Replace("{username}", Environment.UserName) == AppPaths.ProductionMutexName,
+            "The real installer looks for the mutex that the app holds");
         var root = Path.Combine(Path.GetTempPath(), "sona-profile-compat-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var legacy = Path.Combine(root, "Murmur");

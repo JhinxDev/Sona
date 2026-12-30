@@ -19,7 +19,7 @@ public static class SnippetRules
     public static List<Snippet> Parse(string text)
     {
         var result = new List<Snippet>(); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var line in text.Split('\n').Where(x => !string.IsNullOrWhiteSpace(x)))
+        foreach (var line in text.Split('\n').Select(x => x.TrimEnd('\r')).Where(x => !string.IsNullOrWhiteSpace(x)))
         {
             var separator = -1;
             for (var i = 0; i < line.Length; i++) { if (line[i] == '\\' && i + 1 < line.Length) { i++; continue; } if (line[i] == '=') { separator = i; break; } }

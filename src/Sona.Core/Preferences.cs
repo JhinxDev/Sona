@@ -35,7 +35,11 @@ public sealed class Preferences
     public string CleanupModel { get; set; } = CleanupModelCatalog.DefaultId;
     public string CleanupInstructions { get; set; } = "";
     public int CleanupIdleMinutes { get; set; } = 10;
+    // The chosen microphone is remembered by name, because Windows numbers devices by
+    // position and unplugging another one moves them. Device keeps the last position:
+    // it tells two devices with the same name apart and migrates older settings.
     public int Device { get; set; } = -1;
+    public string DeviceName { get; set; } = "";
     public bool AutoInsert { get; set; } = true;
     public bool InsertOnReturn { get; set; }
     public bool CopyToClipboard { get; set; }
@@ -50,7 +54,7 @@ public sealed class Preferences
     public string ProtectionShortcut { get; set; } = "ctrl+shift+h";
     public List<string> WatchedApps { get; set; } = ["ChatGPT.exe", "OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0", "OpenAI.Codex_2p2nqsd0c76g0"];
     public List<string> Terms { get; set; } = [];
-    public List<Replacement> Vocabulary { get; set; } = [new("codex", "Codex"), new("jhinx", "Jhinx"), new("github", "GitHub"), new("next cloud", "Nextcloud"), new("power shell", "PowerShell")];
+    public List<Replacement> Vocabulary { get; set; } = [new("codex", "Codex"), new("jhinx", "Jhinx"), new("github", "GitHub"), new("power shell", "PowerShell")];
     public List<Snippet> Snippets { get; set; } = [new("review my changes", "Review the current changes for correctness, accessibility, and regressions. Preserve unrelated work.")];
     // Native-only professional settings. The CLI/MCP settings view deliberately keeps
     // its existing bounded surface; these are managed in the Sona UI.
@@ -81,6 +85,7 @@ public sealed class Preferences
         CleanupInstructions = CleanupInstructions,
         CleanupIdleMinutes = CleanupIdleMinutes,
         Device = Device,
+        DeviceName = DeviceName,
         AutoInsert = AutoInsert,
         InsertOnReturn = InsertOnReturn,
         CopyToClipboard = CopyToClipboard,
@@ -109,6 +114,7 @@ public sealed class Preferences
             Engine == other.Engine &&
             Style == other.Style &&
             Device == other.Device &&
+            DeviceName == other.DeviceName &&
             SoundEffects == other.SoundEffects &&
             PasteCompletedDraft == other.PasteCompletedDraft &&
             EnterToSend == other.EnterToSend &&
@@ -179,6 +185,7 @@ public sealed class Preferences
         CleanupIdleMinutes = Math.Clamp(CleanupIdleMinutes, 0, 240);
         if (Style is not ("Clean" or "Verbatim" or "Notes")) Style = "Clean";
         if (Device < -1 || Device > 255) Device = -1;
+        if (DeviceName is not { Length: <= 128 } || DeviceName.Any(char.IsControl)) DeviceName = "";
         ProtectionReleaseDelayMs = Math.Clamp(ProtectionReleaseDelayMs, 0, 5000);
         if (!Sona.Core.ProtectionShortcut.TryParse(ProtectionShortcut, out _, out _)) ProtectionShortcut = "ctrl+shift+h";
         WatchedApps = (WatchedApps ?? []).Where(x => !string.IsNullOrWhiteSpace(x) && x.Length <= 160 && !x.Any(char.IsControl) && !x.Contains('\\') && !x.Contains('/')).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();

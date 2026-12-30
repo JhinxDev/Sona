@@ -37,11 +37,12 @@ public sealed class ModelStore(string directory)
         await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 131072, true);
         return Convert.ToHexString(await SHA256.HashDataAsync(file, cancellation)).Equals(model.Sha256, StringComparison.OrdinalIgnoreCase);
     }
-    public async Task InstallAsync(string id, IProgress<long>? progress, CancellationToken cancellation, HttpClient? suppliedClient = null)
+    public async Task InstallAsync(string id, IProgress<long>? progress, CancellationToken cancellation, HttpClient? suppliedClient = null, TimeSpan? stallLimit = null)
     {
         var model = ModelCatalog.Get(id);
         if (!await installGate.WaitAsync(0, cancellation)) throw new IOException("Another model download is running.");
         string? temporary = null;
+        FileStream? folder = null;
         try
         {
             Directory.CreateDirectory(directory);
@@ -52,27 +53,28 @@ public sealed class ModelStore(string directory)
                 if (await VerifyAsync(id, cancellation)) return;
                 throw new IOException("An existing model differs from the catalog and was preserved. Move it yourself before installing.");
             }
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-            timeout.CancelAfter(TimeSpan.FromMinutes(30));
+            folder = PartialDownloads.Lock(directory);
+            PartialDownloads.RemoveStale(directory, ".sona-download-");
             using var ownedClient = suppliedClient == null ? new HttpClient { Timeout = Timeout.InfiniteTimeSpan } : null;
             var client = suppliedClient ?? ownedClient!;
-            using var response = await client.GetAsync(model.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            using var request = new HttpRequestMessage(HttpMethod.Get, model.DownloadUrl);
+            using var response = await DownloadStall.SendAsync(client, request, cancellation, stallLimit);
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is long length && length != model.Bytes) throw new IOException("The download size differs from the pinned catalog.");
             temporary = Path.Combine(directory, ".sona-download-" + Guid.NewGuid().ToString("N"));
             await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 131072, true))
-            await using (var input = await response.Content.ReadAsStreamAsync(timeout.Token))
+            await using (var input = await response.Content.ReadAsStreamAsync(cancellation))
             {
                 var buffer = new byte[131072]; long total = 0;
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 while (true)
                 {
-                    var count = await input.ReadAsync(buffer, timeout.Token); if (count == 0) break;
+                    var count = await DownloadStall.ReadAsync(input, buffer, cancellation, stallLimit); if (count == 0) break;
                     total += count; if (total > model.Bytes) throw new IOException("The download exceeded the pinned model size.");
-                    hash.AppendData(buffer, 0, count); await output.WriteAsync(buffer.AsMemory(0, count), timeout.Token); progress?.Report(total);
+                    hash.AppendData(buffer, 0, count); await output.WriteAsync(buffer.AsMemory(0, count), cancellation); progress?.Report(total);
                 }
                 if (total != model.Bytes || !Convert.ToHexString(hash.GetHashAndReset()).Equals(model.Sha256, StringComparison.OrdinalIgnoreCase)) throw new IOException("Model integrity check failed. The download was discarded.");
-                await output.FlushAsync(timeout.Token);
+                await output.FlushAsync(cancellation);
             }
             cancellation.ThrowIfCancellationRequested();
             File.Move(temporary, path, false); temporary = null;
@@ -80,7 +82,7 @@ public sealed class ModelStore(string directory)
         finally
         {
             try { if (temporary != null) await CleanupAsync(temporary); }
-            finally { installGate.Release(); }
+            finally { folder?.Dispose(); installGate.Release(); }
         }
     }
 }
