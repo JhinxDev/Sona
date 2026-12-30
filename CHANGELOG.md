@@ -1,8 +1,39 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 - Sona for the Mac, and a Windows check-up
 
+- **Sona for the Mac** (new):
+  - A native app for macOS 14 or newer, on Apple silicon and Intel, with its own installer (`Sona-0.10.0-mac.dmg`) and [guide](docs/MAC.md). Hold Right Command, speak, let go, and the text appears where you were typing. Speech recognition runs on the Mac, with Parakeet or Whisper.
+  - It has the same text rules as Windows, a vocabulary, snippets, history, file transcription, a command line tool and an MCP server.
+  - Without extra permission, Control + Shift + Space records and leaves the text on the clipboard.
+  - Not in this version: Discord protection, local wording cleanup, rules per app, live text and themes.
+- **Your words are kept**:
+  - When speech recognition fails, the recording stays in memory and **Try again** makes a draft from it. Before, the words were lost. A recognition that takes far too long is stopped, and one that crashes is tried once more by itself.
+  - Locking the PC, sleep or a lost remote session while you speak now makes a draft from what you said, without pasting it. Before, it was thrown away.
+  - Closing the window to the tray no longer cancels a dictation that is being written.
+  - Edits in the current draft are saved when you quit.
+  - If History cannot be written once, for example because the file is locked, Sona tries again at the next change and when you quit.
+- **Text rules**:
+  - "Correction:" takes back only the sentence before it, not everything you said before.
+  - "New line" and "new paragraph" stay as words in sentences such as "add a new line of code".
+  - Hesitations such as "um" are removed without damaging the words and marks around them. When a sentence starts with one, its capital moves to the next word. "Um" stays where it is a word, as in Portuguese "um carro" and German "um acht Uhr".
+  - Vocabulary and snippets work with names such as "node.js", and vocabulary leaves contractions such as "it's" alone.
+  - Text cleanup no longer drops or changes words in more cases, and falls back to your own words when it does.
+- **Microphone and Discord**:
+  - The microphone is remembered by name. Plugging in another device no longer makes Sona record from the wrong one. If yours is missing, Sona says so and uses the Windows default.
+  - Closing Discord while it is muted by Sona no longer blocks the next dictation or quitting.
+  - Pressing Esc while Sona mutes Discord no longer leaves you muted.
+  - If Discord runs as administrator, Sona says so instead of waiting.
+- **Pasting**: in slow apps, Sona waits longer before it puts your old clipboard back, so the old content is not pasted by accident. This runs in the background, so Enter and the next dictation work at once.
+- **Easier to use**:
+  - Home has one row of actions. Models fill the window, History shows one line of actions per entry when you need it, and you can drop an audio file on Transcribe File.
+  - Main buttons are readable in light themes, and switched-off buttons look switched off. Small text is larger.
+  - Problems appear on the recording display even when Sona's window is open behind another one.
+  - The window fits on small screens.
+- **Downloads and updates**: a stalled model download stops after a minute with a clear reason and can be started again. The update check finds new versions again.
+- **Installer**: setup and uninstall ask you to quit a running Sona first, and uninstalling removes its startup entry.
 - **Upgrade tool**: `tools/upgrade.ps1` waits up to three minutes for the new version to load its models, for example while a game is running. Before, it stopped after 30 seconds, although the new version was fine.
+- **Tests**: Windows and Mac check their text rules against the same list of examples in `tests/shared`. The local gate runs eight more page tests.
 
 ## 0.9.1 - The first dictation after a pause goes straight into the text box
 

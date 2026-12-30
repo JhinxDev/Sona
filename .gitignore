@@ -9,3 +9,6 @@ artifacts/
 *.part
 .env*
 settings.json
+.build/
+mac/*.xcodeproj/
+mac/build/

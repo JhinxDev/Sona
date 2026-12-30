@@ -11,14 +11,13 @@ using Sona.Core;
 
 internal static class LayoutPolishFixture
 {
-    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     public static object Run(string output)
     {
         output=Path.GetFullPath(output);if(Directory.Exists(output))throw new IOException("Fresh evidence directory required.");Directory.CreateDirectory(output);
         var prior=Environment.GetEnvironmentVariable("SONA_DATA");var profile=Path.Combine(output,"profile");
         new Preferences{Theme="amethyst",Model="turbo",SoundEffects=false,AutoInsert=false,KeepHistory=false}.Save(Path.Combine(profile,"preferences.json"));
         Environment.SetEnvironmentVariable("SONA_DATA",profile);
-        var foreground=GetForegroundWindow();Exception? failure=null;var shots=new List<object>();var measurements=new List<object>();var checks=new List<string>();
+        var foreground=FocusCheck.Current;Exception? failure=null;var shots=new List<object>();var measurements=new List<object>();var checks=new List<string>();
         void Check(bool ok,string label){if(!ok)throw new Exception(label);checks.Add(label);}
         var thread=new Thread(()=>
         {
@@ -68,7 +67,7 @@ internal static class LayoutPolishFixture
                     Check(bottom>0&&bottom<=cards,"Model feedback stands above the cards, in view without scrolling");Capture("models-compact-feedback");
                     result.Text="";await Layout();Check(result.Visibility==Visibility.Collapsed,"Clearing feedback removes its space again");
                     Check(!Field<Button>("RecordButton").IsEnabled,"Fixture recording remains disabled");
-                    Check(GetForegroundWindow()==foreground,"Native captures preserve the foreground application");
+                    Check(FocusCheck.Preserved(foreground),"Native captures preserve the foreground application");
                 }
                 catch(Exception ex){failure=ex;}
                 finally{window?.RequestQuit();app.Shutdown();}
@@ -76,6 +75,6 @@ internal static class LayoutPolishFixture
         }){IsBackground=true};
         try{thread.SetApartmentState(ApartmentState.STA);thread.Start();if(!thread.Join(TimeSpan.FromSeconds(30)))throw new TimeoutException("Layout fixture timed out.");if(failure!=null)throw new Exception("Layout fixture failed",failure);}
         finally{Environment.SetEnvironmentVariable("SONA_DATA",prior);}
-        var report=new{Passed=checks.Count,Checks=checks,Measurements=measurements,Shots=shots,AssemblySHA256=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(App).Assembly.Location))),ProductionTouched=false,MicrophoneOpened=false,GlobalInputSent=false,ForegroundPreserved=GetForegroundWindow()==foreground};File.WriteAllText(Path.Combine(output,"report.json"),JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true}));return report;
+        var report=new{Passed=checks.Count,Checks=checks,Measurements=measurements,Shots=shots,AssemblySHA256=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(App).Assembly.Location))),ProductionTouched=false,MicrophoneOpened=false,GlobalInputSent=false,ForegroundPreserved=FocusCheck.Preserved(foreground)};File.WriteAllText(Path.Combine(output,"report.json"),JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true}));return report;
     }
 }

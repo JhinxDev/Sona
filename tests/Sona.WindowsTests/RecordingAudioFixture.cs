@@ -16,7 +16,6 @@ using Sona.Core;
 
 internal static class RecordingAudioFixture
 {
-    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     public static object Run(string file, string output)
     {
         file = System.IO.Path.GetFullPath(file); output = System.IO.Path.GetFullPath(output);
@@ -31,7 +30,7 @@ internal static class RecordingAudioFixture
         var checks = new List<string>(); var levels = new List<object>(); var transcripts = new List<object>(); var frames = new List<object>();
         double stopRequestedAt = 0, completedAt = 0;
         Exception? failure = null; string final = ""; int? workerPid = null; bool workerExited = false;
-        var foreground = GetForegroundWindow();
+        var foreground = FocusCheck.Current;
         void Check(bool condition, string text) { if (!condition) throw new IOException(text); checks.Add(text); }
         var thread = new Thread(() =>
         {
@@ -87,7 +86,7 @@ internal static class RecordingAudioFixture
                     Check(window.SessionForTests == SessionState.Ready && capture.Disposed, "Final draft is ready and capture released without insertion");
                     Check(final.Contains("review the design tomorrow", StringComparison.OrdinalIgnoreCase), "Actual final recognizer contains the supplied spoken phrase");
                     Check(heights.Max() - heights.Min() > 6, "Rendered audio-driven waveform spans more than six DIP");
-                    Check(GetForegroundWindow() == foreground, "Foreground window preserved");
+                    Check(FocusCheck.Preserved(foreground), "Foreground window preserved");
                     Check(!File.Exists(System.IO.Path.Combine(profile, "history.json")), "No transcript history is persisted implicitly");
                 }
                 catch (Exception ex) { failure = ex; }

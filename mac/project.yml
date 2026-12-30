@@ -1,0 +1,95 @@
+# The Xcode project is generated from this file with XcodeGen and is not kept in git.
+name: Sona
+options:
+  bundleIdPrefix: dev.jhinx
+  deploymentTarget:
+    macOS: "14.0"
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+
+packages:
+  SonaCore:
+    path: SonaCore
+  SonaSpeech:
+    path: SonaSpeech
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    # One version for Windows and Mac: scripts/build.sh reads it from Directory.Build.props.
+    MARKETING_VERSION: "${SONA_VERSION}"
+    CURRENT_PROJECT_VERSION: "${SONA_BUILD}"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    DEAD_CODE_STRIPPING: YES
+    # scripts/build.sh signs the finished app, inside out.
+    CODE_SIGNING_ALLOWED: NO
+
+targets:
+  Sona:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sona
+        excludes: [Info.plist, Sona.entitlements]
+      - path: Shared
+      # The licences of everything inside the app. Sona shows them under Settings.
+      - path: ../licenses/FluidAudio.txt
+        buildPhase: resources
+        group: Licenses
+      - path: ../licenses/fastcluster.txt
+        buildPhase: resources
+        group: Licenses
+      - path: ../licenses/whisper.cpp.txt
+        buildPhase: resources
+        group: Licenses
+      - path: ../licenses/Whisper.txt
+        buildPhase: resources
+        group: Licenses
+    dependencies:
+      - package: SonaCore
+      - package: SonaSpeech
+        product: SonaSpeech
+      - target: SonaCLI
+        embed: false
+    postBuildScripts:
+      - name: Add the command line tool
+        script: |
+          mkdir -p "$TARGET_BUILD_DIR/$WRAPPER_NAME/Contents/Helpers"
+          cp "$BUILT_PRODUCTS_DIR/sona-cli" "$TARGET_BUILD_DIR/$WRAPPER_NAME/Contents/Helpers/sona"
+        inputFiles:
+          - $(BUILT_PRODUCTS_DIR)/sona-cli
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(WRAPPER_NAME)/Contents/Helpers/sona
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.jhinx.sona
+        PRODUCT_NAME: Sona
+        INFOPLIST_FILE: Sona/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/../Frameworks"
+
+  SonaCLI:
+    type: tool
+    platform: macOS
+    sources:
+      - path: SonaCLI
+      - path: Shared
+    dependencies:
+      - package: SonaCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.jhinx.sona.cli
+        # Not "sona": the Mac file system would mix it up with the app "Sona".
+        PRODUCT_NAME: sona-cli
+        PRODUCT_MODULE_NAME: SonaCLI
+        CREATE_INFOPLIST_SECTION_IN_BINARY: NO
+
+schemes:
+  Sona:
+    build:
+      targets:
+        Sona: all
+        SonaCLI: all
