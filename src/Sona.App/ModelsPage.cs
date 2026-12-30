@@ -16,7 +16,16 @@ public partial class MainWindow
     private int downloadPercent;
     private string downloadOutcome = "idle";
     private bool preferencesApplying;
-    private bool SettingsBusy => !preferencesLoad.CanSave || processing || recorder != null || shutdownPending || cleanupInstalling || preferencesApplying || speechWarming || cleanupWarming || preparing || session?.State == SessionState.Recording;
+    private bool SettingsBusy => !preferencesLoad.CanSave || processing || recorder != null || shutdownPending || preferencesApplying || speechWarming || cleanupWarming || preparing || session?.State == SessionState.Recording;
+    // A cleanup download stops only work on the cleanup files, not dictation or settings.
+    private bool CleanupBusy => SettingsBusy || cleanupInstalling;
+    private bool ModelActionsAllowed => !SettingsBusy && downloadingModel == null;
+    // Cards are built while busy too, for instance when a download ends during a dictation.
+    private void RefreshModelActions()
+    {
+        foreach (var button in modelActions) button.IsEnabled = ModelActionsAllowed;
+    }
+    private readonly List<Button> modelActions = new();
     private readonly Dictionary<string, TextBlock> modelStateLabels = new();
     private string? viewedModelFamily;
     private static readonly Geometry ModelWaveGeometry = FreezeGeometry("M2,9 L2,15 M7.5,5 L7.5,19 M13,2 L13,22 M18.5,6 L18.5,18 M24,10 L24,14");
@@ -26,7 +35,7 @@ public partial class MainWindow
     {
         overlay.UpdateModel(ModelCatalog.Get(Transcriber.SelectedModel(preferences)).Name);
         RefreshResidentStatusIfReady();
-        ModelCards.Children.Clear(); modelStateLabels.Clear();
+        ModelCards.Children.Clear(); modelStateLabels.Clear(); modelActions.Clear();
         var selectedModel = ModelCatalog.Get(Transcriber.SelectedModel(preferences));
         var activeFamily = ModelFamily(selectedModel);
         viewedModelFamily ??= activeFamily;
@@ -90,9 +99,9 @@ public partial class MainWindow
             var detailText = ModelText($"{model.Description}\n{model.ParametersMillions}M parameters · {model.Runtime} local runtime · {model.License}\n{model.Measurements}", 11, true); detailText.Margin = new Thickness(0, 6, 0, 0); details.Content = detailText;
             AutomationProperties.SetName(details, model.Name + " details and measured benchmarks"); identity.Children.Add(details);
 
-            var action = new Button { Content = downloading ? "Downloading" : installed ? active ? "Verify" : "Use model" : "Download", Tag = model.Id, IsEnabled = !SettingsBusy && downloadingModel == null, Padding = new Thickness(9, 7, 9, 7), MinHeight = 32, VerticalAlignment = VerticalAlignment.Top, FontSize = 11 };
+            var action = new Button { Content = downloading ? "Downloading" : installed ? active ? "Verify" : "Use model" : "Download", Tag = model.Id, IsEnabled = ModelActionsAllowed, Padding = new Thickness(9, 7, 9, 7), MinHeight = 32, VerticalAlignment = VerticalAlignment.Top, FontSize = 11 };
             action.SetResourceReference(Button.BackgroundProperty, "Inset"); action.SetResourceReference(Button.ForegroundProperty, "Ink"); action.SetResourceReference(Button.BorderBrushProperty, "Line");
-            AutomationProperties.SetAutomationId(action, "ModelAction-" + model.Id); AutomationProperties.SetName(action, (installed ? active ? "Verify active " : "Verify and use " : "Download ") + model.Name); action.Click += ModelAction_Click; Grid.SetColumn(action, 1); Grid.SetRow(action, 1); action.HorizontalAlignment = HorizontalAlignment.Left; action.Margin = new Thickness(0, 12, 0, 0); row.Children.Add(action);
+            AutomationProperties.SetAutomationId(action, "ModelAction-" + model.Id); AutomationProperties.SetName(action, (installed ? active ? "Verify active " : "Verify and use " : "Download ") + model.Name); modelActions.Add(action); action.Click += ModelAction_Click; Grid.SetColumn(action, 1); Grid.SetRow(action, 1); action.HorizontalAlignment = HorizontalAlignment.Left; action.Margin = new Thickness(0, 12, 0, 0); row.Children.Add(action);
             var shell = new ModelRowBorder { Width = 304, Margin = new Thickness(0, 0, 12, 12), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Child = row };
             shell.SetResourceReference(Border.BorderBrushProperty, "Line"); shell.SetResourceReference(Border.BackgroundProperty, "Panel");
             AutomationProperties.SetAutomationId(shell, "ModelRow-" + model.Id);

@@ -42,19 +42,55 @@ internal static class DiscordClosedChecks
                 try{await service.BeginOwnRecordingAsync(timeout.Token);}catch(IOException){blocked=true;}
                 Check(blocked,"Unknown process state never silently bypasses protection");
             }
-            var ownedServer=new DiscordFixtureServer();
-            await using(var service=new ProtectionService(vault,ownedServer.Prefix,_=>[],()=>false))
+            // Discord closed while Sona owns a mute. Nothing is left to restore, so no
+            // later dictation may be refused and Quit must be able to finish.
+            foreach(var path in new[]{"begin","poll","quit","stop"})
             {
+                var ownedServer=new DiscordFixtureServer();var alive=1;
+                await using var service=new ProtectionService(vault,ownedServer.Prefix,_=>[],()=>Volatile.Read(ref alive)!=0);
                 try
                 {
                     await service.ConnectAsync(false,timeout.Token);await service.ConfigureAsync(new(){ProtectionEnabled=true,ProtectionReleaseDelayMs=0},timeout.Token);
-                    await service.BeginOwnRecordingAsync(timeout.Token);Check(service.OwnsChanges,"Pending restoration scenario owns an acknowledged fake mute");
+                    await service.BeginOwnRecordingAsync(timeout.Token);Check(service.OwnsChanges,$"{path}: an acknowledged fake mute is owned before Discord closes");
+                    if(path!="stop")ownedServer.FailRestore=true;
+                    if(path=="poll"||path=="quit"){var refused=false;try{await service.EndOwnRecordingAsync(timeout.Token);}catch(IOException){refused=true;}Check(refused&&service.OwnsChanges,$"{path}: a refused restoration stays owned while Discord runs");}
                 }
-                finally{await ownedServer.DisposeAsync();}
+                finally{Volatile.Write(ref alive,0);await ownedServer.DisposeAsync();}
                 for(var i=0;i<100&&service.Connected;i++)await Task.Delay(10,timeout.Token);
-                var blocked=false;try{await service.BeginOwnRecordingAsync(timeout.Token);}catch(IOException){blocked=true;}
-                Check(blocked&&service.OwnsChanges,"Closed Discord cannot bypass an outstanding owned restoration");
+                if(path=="begin")
+                {
+                    await service.BeginOwnRecordingAsync(timeout.Token);
+                    Check(!service.OwnsChanges&&service.Status.Contains("dictation available"),"A dictation after Discord closed is admitted and owns nothing");
+                }
+                else if(path=="poll")
+                {
+                    service.Start();for(var i=0;i<150&&service.OwnsChanges;i++)await Task.Delay(20,timeout.Token);
+                    Check(!service.OwnsChanges,"The poll notices that Discord closed and forgets its restoration");
+                }
+                else if(path=="quit")
+                {
+                    await service.RestoreForQuitAsync(timeout.Token);
+                    Check(!service.OwnsChanges&&service.Status=="Stopped","Quit finishes after Discord closed during a protected session");
+                }
+                else
+                {
+                    await service.EndOwnRecordingAsync(timeout.Token);
+                    Check(!service.OwnsChanges,"Stopping a dictation after Discord closed ends cleanly");
+                }
             }
+            // Only a gone process ends the restoration. A lost pipe to a running Discord does not.
+            var lost=new DiscordFixtureServer();
+            var kept=new ProtectionService(vault,lost.Prefix,_=>[],()=>true);
+            try
+            {
+                await kept.ConnectAsync(false,timeout.Token);await kept.ConfigureAsync(new(){ProtectionEnabled=true,ProtectionReleaseDelayMs=0},timeout.Token);
+                await kept.BeginOwnRecordingAsync(timeout.Token);
+            }
+            finally{await lost.DisposeAsync();}
+            for(var i=0;i<100&&kept.Connected;i++)await Task.Delay(10,timeout.Token);
+            var pending=false;try{await kept.RestoreForQuitAsync(timeout.Token);}catch(IOException){pending=true;}
+            Check(pending&&kept.OwnsChanges,"A running Discord with a lost pipe keeps the restoration pending");
+            try{await kept.DisposeAsync();}catch(IOException){}
             Check(hash.SequenceEqual(SHA256.HashData(File.ReadAllBytes(file))),"Checks preserve saved encrypted setup");
         }
         finally{File.Delete(file);Directory.Delete(root);}

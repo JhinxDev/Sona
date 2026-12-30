@@ -304,6 +304,7 @@ Check(genuinelyHeld.Tick(230).Action == HoldAction.None, "SyncReleasedKeys prese
 PersonalizationChecks.Run(Check);
 ProfessionalChecks.Run(Check);
 ReleaseVersionChecks.Run(Check);
+await DictationFixChecks.RunAsync(Check);
 Console.WriteLine($"{count} checks passed.");
 
 sealed class FakeVoice : IVoiceProtectionTransport

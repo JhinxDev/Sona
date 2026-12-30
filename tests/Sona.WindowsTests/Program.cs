@@ -94,6 +94,7 @@ if (args.Length == 1 && args[0] == "--active-app-state-fixture") { Console.Write
 if (args.Length == 2 && args[0] == "--shared-button-fixture") { Console.WriteLine(JsonSerializer.Serialize(SharedButtonContentFixture.Run(args[1]))); return; }
 if (args.Length == 2 && args[0] is "--personalization-fixture" or "--personalization-reopen") { Console.WriteLine(JsonSerializer.Serialize(PersonalizationFixture.Run(args[1], args[0].EndsWith("reopen")))); return; }
 if (args.Length == 2 && args[0] == "--enter-delivery-fixture") { var report=EnterDeliveryFixture.Run(args[1]); Console.WriteLine(JsonSerializer.Serialize(report)); if (JsonSerializer.SerializeToElement(report).GetProperty("Failures").GetArrayLength() > 0) throw new InvalidOperationException("Enter delivery regression failed"); return; }
+if (args.Length == 2 && args[0] == "--dictation-fix-fixture") { var report = DictationFixFixture.Run(args[1]); Console.WriteLine(JsonSerializer.Serialize(report)); if (JsonSerializer.SerializeToElement(report).GetProperty("Failures").GetArrayLength() > 0) throw new InvalidOperationException("Dictation fix regression failed"); return; }
 if (args.Length == 2 && args[0] == "--insert-on-return-fixture")
 {
     var report = InsertOnReturnFixture.Run(args[1]);
@@ -191,6 +192,12 @@ if (args.Length == 2 && args[0] == "--resident-fixture")
         try { await resident.RunAsync(activeAudio, p, midRequest.Token); throw new Exception("In-flight cancellation was ignored"); } catch (OperationCanceledException) { }
         Proof(activeAudio.All(b => b == 0), "In-flight cancellation clears the audio buffer");
         Proof(resident.ProcessId == null && resident.LoadedModel == null && !resident.CleanupPending, "In-flight cancellation confirms resident worker release");
+        var crashAudio = await File.ReadAllBytesAsync(args[1]); var interrupted = resident.RunAsync(crashAudio, p, CancellationToken.None);
+        while (resident.LoadedModel == null && !interrupted.IsCompleted) await Task.Delay(10);
+        await Task.Delay(100); var stoppedPid = resident.ProcessId;
+        Proof(!interrupted.IsCompleted && stoppedPid != null, "The request is still running when its worker is stopped (use a recording of a minute or more)");
+        using (var stopped = Process.GetProcessById(stoppedPid!.Value)) stopped.Kill();
+        Proof((await interrupted).Length > 0 && resident.ProcessId != null && resident.ProcessId != stoppedPid && crashAudio.All(b => b == 0), "A worker that stops during a request is replaced once and the recording is recognized");
         await resident.UnloadAsync(); Proof(resident.LoadedModel == null && resident.ProcessId == null, "Explicit unload releases worker");
         if (Transcriber.CudaEngineAvailable && Transcriber.Models.Present("turbo")) { p.Model = "turbo"; p.Engine = "Auto"; await resident.WarmAsync(p, CancellationToken.None); Proof(resident.LoadedModel == "turbo", "Resident Turbo confirms real CUDA backend"); await resident.UnloadAsync(); }
         Console.WriteLine(JsonSerializer.Serialize(new { Passed = checks.Count, Checks = checks, InitialLoadMilliseconds = load.Elapsed.TotalMilliseconds, WarmFixtureMilliseconds = timings, MicrophoneOpened = false, GlobalInputSent = false }));

@@ -24,9 +24,10 @@ public partial class MainWindow
             MicTestStatus.Text = "Finish or cancel dictation before testing the microphone.";
             return;
         }
+        // The list may be older than the last plug or unplug, so the name is looked up again.
         var option = Device?.SelectedItem as DeviceOption;
-        var deviceId = option?.Id ?? -1;
-        micTestDeviceName = option?.Name ?? "System default";
+        var deviceId = option is null ? -1 : ResolveMicrophone(option.Saved, option.Missing ? preferences.Device : option.Id).Device;
+        micTestDeviceName = deviceId < 0 ? "System default" : option!.Name;
         var capture = new WaveInEvent
         {
             DeviceNumber = deviceId,

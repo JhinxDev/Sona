@@ -22,7 +22,7 @@ public partial class MainWindow
         var outcome = current.State == SessionState.Cancelled ? "Cancelled"
             : current.State == SessionState.Failed ? "Failed"
             : waits ? "WaitingForReturn"
-            : retainOnly ? recordingInterrupted ? "InterruptedRetained" : "LimitRetained"
+            : retainOnly ? leftDesktop ? "LockRetained" : recordingInterrupted ? "InterruptedRetained" : "LimitRetained"
             : liveDraft?.ManuallyEdited == true ? "ManualEditRetained"
             : target == null ? "NoCapturedField"
             : pasteAttempted && insertion.LastSubmissionAccepted ? "Sent"

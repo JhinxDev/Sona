@@ -271,8 +271,10 @@ not predict your voice or end-to-end delay. [Model details](docs/PARAKEET.md).
   sending input into an Administrator-elevated window unless Sona matches its
   elevation. Sona keeps the draft and offers copy/paste guidance.
 - Recordings and decoded local audio files are bounded to five minutes, and
-  speech requests to 90 seconds. A duration-limit stop keeps a draft without
-  automatically copying or sending it.
+  recognition to 90 seconds plus two for every second of audio. A duration-limit
+  stop keeps a draft without automatically copying or sending it. If recognition
+  fails, the recording stays in memory for **Try again** until the next dictation
+  or Quit.
 - Medium, Turbo and Large Whisper models require the separately installed CUDA
   engine. Personal microphone, accent, screen-reader and real-call acceptance
   remain open owner checks.
