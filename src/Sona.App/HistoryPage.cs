@@ -139,8 +139,8 @@ public partial class MainWindow
                 ClearHistorySearchButton.Visibility = string.IsNullOrEmpty(HistorySearch.Text) ? Visibility.Collapsed : Visibility.Visible;
             HistoryLabel.Text = preferences.KeepHistory ? "Your past dictations, stored locally on this device." : "New dictations stay in this session. Previously stored history and explicitly saved drafts remain on this device.";
             var ids = visible.Where(item => !item.Saved).Select(item => item.Id).Distinct().ToArray();
-            var saved = historyEntries.Count(item => item.Saved);
-            HistoryCountPreview.Text = $"{ids.Length} recent {(ids.Length == 1 ? "record" : "records")} in {HistoryFiltering.RangeLabel(filter)}{(string.IsNullOrWhiteSpace(HistorySearch.Text) ? "" : " matching your search")}. {saved} saved {(saved == 1 ? "draft stays" : "drafts stay")} separate.";
+            var saved = visible.Count(item => item.Saved);
+            HistoryCountPreview.Text = $"{ids.Length} recent{(saved == 0 ? "" : $", {saved} saved")}";
             ClearHistoryButton.Content = "Clear recent history";
             RefreshHistoryActions(ids.Length, visible.Count);
             if (pendingHistoryClear != null && pendingHistoryClear.Any(id => !ids.Contains(id))) ResetHistoryClear();
