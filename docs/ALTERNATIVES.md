@@ -12,14 +12,14 @@ more accurate, or the only subscription-free option.
 Discord is Sona's only implemented call-protection adapter; support for other
 call platforms remains future work.
 
-| Area | Sona private preview | Handy | OpenWhispr |
+| Area | Sona | Handy | OpenWhispr |
 | --- | --- | --- | --- |
-| Desktop platforms | Windows x64, native WPF | Windows, macOS and Linux | Windows, macOS and Linux, Electron |
-| Speech engines | Six Whisper profiles through whisper.cpp | Whisper and Parakeet | Multiple local engines including Whisper and Parakeet; cloud/BYOK options |
+| Desktop platforms | Windows x64 and macOS 14 or newer, both native | Windows, macOS and Linux | Windows, macOS and Linux, Electron |
+| Speech engines | Whisper and Parakeet; Qwen3-ASR and Nemotron on Windows | Whisper and Parakeet | Multiple local engines including Whisper and Parakeet; cloud/BYOK options |
 | Main workflow | Focused-field dictation with an editable retained draft; no automatic submission | Shortcut recording and insertion into a text field | Dictation alongside notes, meetings and voice-assistant workflows |
 | Automation | Current-user pipe plus JSON CLI and MCP stdio for settings/models/protection; no microphone-start API | Running-instance CLI flags for recording and cancellation | Public API and MCP for notes and transcriptions |
 | Account/cloud scope | No sign-in, cloud transcription or sync implemented | Documents offline transcription | Offers local processing and optional cloud services |
-| Distribution | Private preview; no published binary yet | Public downloads | Public downloads |
+| Distribution | Public preview downloads, not signed yet | Public downloads | Public downloads |
 
 Handy's [official README](https://github.com/cjpais/Handy#readme) documents
 offline transcription, configurable recording shortcuts, Whisper/Parakeet

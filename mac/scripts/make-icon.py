@@ -22,8 +22,8 @@ BARS = [(4, 10, 4, 12), (9, 6, 4, 20), (14, 2, 4, 28), (19, 6, 4, 20), (24, 10, 
 
 # At 16 and 32 pixels the shapes are placed on whole pixels, or the bars would run together.
 SNAPPED = {
-    16: {"body": (1, 1, 15, 15), "bars": [(x, 8 - h / 2, 1, h) for x, h in zip((3, 5, 7, 9, 11), (4, 8, 12, 8, 4))]},
-    32: {"body": (3, 3, 29, 29), "bars": [(x, 16 - h / 2, 2, h) for x, h in zip((7, 11, 15, 19, 23), (10, 18, 22, 18, 10))]},
+    16: {"body": (1, 1, 15, 15), "bars": [(x, 8 - h / 2, 1, h) for x, h in zip((3, 5, 7, 9, 11), (4, 6, 10, 6, 4))]},
+    32: {"body": (3, 3, 29, 29), "bars": [(x, 16 - h / 2, 2, h) for x, h in zip((7, 11, 15, 19, 23), (8, 12, 18, 12, 8))]},
 }
 
 
@@ -33,11 +33,10 @@ def geometry(size):
         return SNAPPED[size]["body"], SNAPPED[size]["bars"]
     point = size / 1024
     body = (100 * point, 100 * point, 924 * point, 924 * point)
-    # The old drawing has a 960 point body that starts at 32.
-    shrink = 824 / 960
+    # The bars are 28 units tall. On a Mac they take 62 % of the body, like the marks of other apps.
+    unit = 824 * 0.62 / 28
     bars = [
-        ((100 + (x * 32 - 32) * shrink) * point, (100 + (y * 32 - 32) * shrink) * point,
-         w * 32 * shrink * point, h * 32 * shrink * point)
+        ((512 + (x - 16) * unit) * point, (512 + (y - 16) * unit) * point, w * unit * point, h * unit * point)
         for x, y, w, h in BARS
     ]
     return body, bars

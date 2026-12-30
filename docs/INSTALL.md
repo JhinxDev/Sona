@@ -6,10 +6,9 @@ the CLI ships beside it. The installer is part of the early, unsigned preview.
 
 ## Download
 
-[Download Sona-Setup-0.9.1.exe](https://github.com/JhinxDev/Sona/releases/download/v0.9.1/Sona-Setup-0.9.1.exe)
-from the [v0.9.1 release](https://github.com/JhinxDev/Sona/releases/tag/v0.9.1).
-This Windows x64 installer is an unsigned preview build.
-[Published SHA-256 checksums](https://github.com/JhinxDev/Sona/releases/download/v0.9.1/SHA256SUMS.txt).
+Open the [latest release](https://github.com/JhinxDev/Sona/releases/latest) and
+download `Sona-Setup-<version>.exe`. This Windows x64 installer is an unsigned
+preview build. `SHA256SUMS.txt` on the same page holds its checksum.
 
 ## Requirements
 
@@ -93,13 +92,9 @@ run the source checkout's `tools/setup-cuda-runtime.ps1` against
 - **A preview build bugs out:** quit Sona, keep your draft and preferences, then
   reinstall the previous installer or a newer one.
 
-## macOS
+## On a Mac
 
-There is no macOS installer. Sona's native code is Windows-only: the interface is
-WPF, and capture, hotkeys, insertion, microphone ownership, Discord IPC, the
-worker containment and the model runtimes all use Windows APIs. A macOS version
-would be a separate native app, not a repackage of this installer. The current
-source is not cross-platform.
+Sona for the Mac has its own app, installer and [guide](MAC.md).
 
 ## Building the installer
 
