@@ -42,7 +42,7 @@ has_text_box() {
 fresh_document() {
   if [[ "$writer" == com.apple.TextEdit ]]; then
     local file; file="$(mktemp "$work/note-XXXXXX")"; mv "$file" "$file.txt"
-    open -a TextEdit "$file.txt"; sleep 1
+    open -a TextEdit "$file.txt"; sleep 2
     has_text_box 40 && return
     echo "note  TextEdit shows no window on this Mac, so a small test window takes its place"
     pkill -x TextEdit; writer=dev.jhinx.sona.textbox
