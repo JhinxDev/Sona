@@ -184,7 +184,7 @@ final class KeyTap {
             self.port = port
             let ready = DispatchSemaphore(value: 0)
             let thread = Thread { [self] in
-                guard let port = self.port else { return ready.signal() }
+                guard let port = self.port else { ready.signal(); return }
                 loop = CFRunLoopGetCurrent()
                 CFRunLoopAddSource(loop, CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
                 CGEvent.tapEnable(tap: port, enable: true)

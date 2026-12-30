@@ -5,35 +5,37 @@
 <h1 align="center">Sona</h1>
 
 <p align="center">
-  <strong>Local voice dictation for Windows. Your voice, your words, on your PC.</strong>
+  <strong>Local voice dictation for Windows and Mac. Your voice, your words, on your computer.</strong>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-E11D48?style=flat-square" alt="License: MIT" /></a>
   <a href="https://github.com/JhinxDev/Sona/releases/latest"><img src="https://img.shields.io/github/v/release/JhinxDev/Sona?style=flat-square&color=A855F7" alt="Latest release" /></a>
   <img src="https://img.shields.io/badge/status-Beta-7C5CFF?style=flat-square" alt="Status: Beta" />
-  <img src="https://img.shields.io/badge/platform-Windows%20x64-0078D4?style=flat-square" alt="Platform: Windows x64" />
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0078D4?style=flat-square" alt="Platforms: Windows and macOS" />
   <a href="https://github.com/JhinxDev/Sona/actions/workflows/ci.yml"><img src="https://github.com/JhinxDev/Sona/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/JhinxDev/Sona/actions/workflows/windows-clipboard.yml"><img src="https://github.com/JhinxDev/Sona/actions/workflows/windows-clipboard.yml/badge.svg?branch=main" alt="Clipboard CI" /></a>
+  <a href="https://github.com/JhinxDev/Sona/actions/workflows/mac.yml"><img src="https://github.com/JhinxDev/Sona/actions/workflows/mac.yml/badge.svg?branch=main" alt="Mac CI" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/JhinxDev/Sona/releases/latest">Download Latest Windows Installer</a> ·
-  <a href="docs/INSTALL.md">Install Guide</a> ·
-  <a href="#what-works">What Works</a> ·
+  <a href="https://github.com/JhinxDev/Sona/releases/latest">Download for Windows or Mac</a> ·
+  <a href="docs/INSTALL.md">Windows Guide</a> ·
+  <a href="docs/MAC.md">Mac Guide</a> ·
+  <a href="#what-works-on-windows">What Works</a> ·
   <a href="#build-and-run">Build and Run</a> ·
   <a href="#privacy-and-network-calls">Privacy</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-**Sona** is local voice dictation for Windows that turns speech into text in your
+**Sona** is local voice dictation for Windows and Mac that turns speech into text in your
 focused app, using Qwen3-ASR, Parakeet, Nemotron 3.5 or Whisper on your own
-computer. It keeps a reviewable draft, and can polish wording locally and mute
-your Discord microphone while you dictate. There is no Sona account, no
+computer. It keeps a reviewable draft. On Windows it can also polish wording locally and
+mute your Discord microphone while you dictate. There is no Sona account, no
 subscription and no cloud speech service. Built by a solo developer; report edge
 cases or bugs on [GitHub Issues](https://github.com/JhinxDev/Sona/issues).
 
-Sona is an **early Beta release**. The published Windows installer on [GitHub Releases](https://github.com/JhinxDev/Sona/releases/latest) is an unsigned preview with SHA-256 checksums. See the [install guide](docs/INSTALL.md) for first-run setup and uninstall instructions. Build-from-source instructions are below.
+Sona is an **early Beta release**. The installers for Windows and Mac on [GitHub Releases](https://github.com/JhinxDev/Sona/releases/latest) are unsigned previews with SHA-256 checksums. The guides for [Windows](docs/INSTALL.md) and [Mac](docs/MAC.md) cover the first start and how to remove Sona. Build-from-source instructions are below.
 
 [![Watch the Sona trailer: dictation with no subscription](docs/images/sona-trailer-r11b.jpg)](https://www.youtube.com/watch?v=Xyz4TkNP58w)
 
@@ -51,9 +53,30 @@ or compile the current source with `tools/installer/build-installer.ps1`. See
 uninstall behavior and the unsigned-preview warning. The installer is
 self-contained (no separate .NET install), needs no administrator rights, and
 bundles the pinned Whisper CPU engine; model weights are downloaded inside Sona
-from the Dictation Models page. There is no macOS or Linux build: the app uses WPF
-and Windows-only capture, hotkey, insertion and model-runtime APIs, so another
-platform would be a separate native app rather than a repackage.
+from the Dictation Models page.
+
+## Install on a Mac
+
+Download the `-mac.dmg` file from the
+[latest release](https://github.com/JhinxDev/Sona/releases/latest), open it and drag Sona
+into Applications. It needs macOS 14 or newer and runs on Apple silicon and Intel. The
+[Mac guide](docs/MAC.md) shows the first start, because macOS warns about apps that are
+not registered with Apple.
+
+The Mac version is a native app of its own. It shares the text rules with Windows, and
+both are tested against the same list of examples. What it has today:
+
+| | Windows | Mac |
+| --- | --- | --- |
+| Hold a key to speak, tap twice for hands-free | Ctrl + Windows | Right Command, Right Option or Fn |
+| Without extra permission | Yes | Control + Shift + Space, then paste yourself |
+| Text appears where you type, only in the field where you started | Yes | Yes |
+| Speech models | Qwen3-ASR, Parakeet, Nemotron, Whisper | Parakeet on Apple silicon, Whisper |
+| Vocabulary, snippets, history, audio files | Yes | Yes |
+| Command line and MCP | `sona-agent` | `sona` |
+| Local wording cleanup, rules per app, live text, Discord protection, themes | Yes | Not yet |
+
+There is no Linux build.
 
 ## The app
 
@@ -83,7 +106,7 @@ transcripts stay on this PC.
 
 </details>
 
-## What works
+## What works on Windows
 
 - **Hold Ctrl + Windows** in a focused text field while you speak. Release to
   paste the finished draft, then review and send it yourself. Double-tap for
@@ -157,8 +180,8 @@ transcripts stay on this PC.
 
 You need Windows x64 and PowerShell for the source build below; the installer needs
 neither. The native UI is verified on Windows 11 x64. A microphone is needed for
-live dictation. macOS and Linux are not supported: this codebase is WPF and Win32
-native. Initial SDK, NuGet, engine and model downloads need internet
+live dictation. The [Mac guide](docs/MAC.md#build-it-yourself) covers building the Mac app.
+Initial SDK, NuGet, engine and model downloads need internet
 access. The setup script provisions the pinned .NET 8 SDK, Whisper CPU engine and
 Small model into a directory you choose.
 
@@ -257,10 +280,11 @@ not predict your voice or end-to-end delay. [Model details](docs/PARAKEET.md).
 
 ## Known limitations
 
-- Windows x64 only. A per-user installer is published on the Releases page, but
-  it is not code-signed yet, so Windows SmartScreen may prompt on first run.
-- No macOS or Linux build. The native app depends on WPF and Windows-only capture,
-  hotkey, insertion and model-runtime APIs; a port would be a separate project.
+- The installers are not signed yet, so Windows SmartScreen and macOS warn before the
+  first start. On a Mac, every update also needs its permissions again.
+- The Mac version is new. It is tested on GitHub's Macs with recorded speech, but not yet
+  with many real microphones and apps.
+- No Linux build.
 - Sona can tell two chats in the same text box apart only by their page address. That
   works on websites and in apps built on them, if every chat has its own address. Only
   there can a draft wait for its text box. If an app changes the address by itself while
@@ -309,10 +333,11 @@ updater checks, and NuGet vulnerability auditing. Hands-free Enter-to-send has
 been smoke-tested in real desktop editing; automated checks do not establish
 broad microphone, target-app, or live-call acceptance.
 
-GitHub runs two workflows on pull requests into `main`: `clipboard` (Windows
-clipboard regression coverage) and `build-and-test` (full Release build,
+GitHub runs three workflows on pull requests into `main`: `clipboard` (Windows
+clipboard regression coverage), `build-and-test` (full Release build,
 `Sona.Tests`, deterministic `Sona.WindowsTests` suites, and NuGet vulnerability
-audit). Use the preview validation guide for target-app acceptance.
+audit), and `Mac` (the shared text rules, the Mac app and its installer, a real
+install with a spoken test on Apple silicon and Intel, and Parakeet recognition). Use the preview validation guide for target-app acceptance.
 
 [Preview validation](docs/PREVIEW-VALIDATION.md) · [Contributing](CONTRIBUTING.md)
 · [Verification](docs/VERIFICATION.md) · [Design](docs/DESIGN.md) ·
