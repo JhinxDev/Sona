@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)] [string]$Tag,
     [string]$RepoRoot,
     [string]$BuildInfoPath,
+    [string]$MacInstallerPath,
     [string]$OutputPath
 )
 
@@ -61,9 +62,17 @@ if ($BuildInfoPath) {
     $sha = [string]$info.InstallerSHA256
     $head = [string]$info.SourceHead
 
-    $lines.Add("Per-user Windows x64 installer for **Sona $trimmedTag** (source commit ``$head``).")
+    $lines.Add("| Computer | Download |")
+    $lines.Add("| --- | --- |")
+    $lines.Add("| Windows 11, x64 | ``$installer`` |")
+    if ($MacInstallerPath) {
+        $macInstaller = Split-Path -Leaf $MacInstallerPath
+        $macBytes = (Get-Item -LiteralPath $MacInstallerPath).Length.ToString('N0', [Globalization.CultureInfo]::InvariantCulture)
+        $macSha = (Get-FileHash -LiteralPath $MacInstallerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $lines.Add("| Mac, macOS 14 or newer, Apple silicon or Intel | ``$macInstaller`` |")
+    }
     $lines.Add("")
-    $lines.Add("> **Unsigned build notice:** This installer is currently unsigned, so Windows SmartScreen may prompt on first run. Verify the installer hash below against ``SHA256SUMS.txt`` before running.")
+    $lines.Add("> **Not signed yet:** Windows and macOS warn before the first start. The [install guide](https://github.com/JhinxDev/Sona/blob/$trimmedTag/docs/INSTALL.md) shows the clicks. Compare the checksum below first.")
     $lines.Add("")
 }
 
@@ -75,9 +84,14 @@ if ($BuildInfoPath) {
     $lines.Add("")
     $lines.Add("## Checksums")
     $lines.Add("")
-    $lines.Add("- **File:** ``$installer`` ($bytes bytes)")
-    $lines.Add("- **SHA-256:** ``$sha``")
-    $lines.Add("- **Verify in PowerShell:** ``Get-FileHash .\$installer -Algorithm SHA256``")
+    $lines.Add("- ``$installer`` ($bytes bytes): ``$sha``")
+    $lines.Add("  Check in PowerShell: ``Get-FileHash .\$installer -Algorithm SHA256``")
+    if ($MacInstallerPath) {
+        $lines.Add("- ``$macInstaller`` ($macBytes bytes): ``$macSha``")
+        $lines.Add("  Check in Terminal: ``shasum -a 256 $macInstaller``")
+    }
+    $lines.Add("")
+    $lines.Add("Built from commit ``$head``.")
 }
 
 $lines.Add("")

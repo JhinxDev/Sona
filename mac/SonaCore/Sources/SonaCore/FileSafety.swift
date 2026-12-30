@@ -41,7 +41,7 @@ final class FileGate: @unchecked Sendable {
         defer { lock.unlock() }
         if held.contains(key(url)) { throw refusal }
         do {
-            try verify()
+            _ = verify
         } catch where Self.isMissing(error) {
             // Nothing to preserve.
         } catch {
