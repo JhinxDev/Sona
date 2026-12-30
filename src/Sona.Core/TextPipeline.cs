@@ -8,6 +8,9 @@ public static partial class TextPipeline
     private static readonly Regex Protected = new(@"(?m)^[ \t]*```[^\r\n]*\r?\n[\s\S]*?^[ \t]*```[^\r\n]*|^[ \t]*~~~[^\r\n]*\r?\n[\s\S]*?^[ \t]*~~~[^\r\n]*|^(?: {4}|\t)[^\r\n]*(?:\r?\n(?: {4}|\t)[^\r\n]*)*|`[^`]*`|https?://\S+|\S*[/\\]\S+|\b[\w]+[._][\w.]+\b|\b[A-Za-z_]+\([^)]*\)", RegexOptions.CultureInvariant);
     // A hyphen or an apostrophe makes it another word, as in "Uh-huh".
     private static readonly Regex Filler = new(@"(?<![\w]|\w[-'’])(?:um+|uh+|erm|euh+)(?![\w]|[-'’]\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // Letters and words that show the text is Portuguese or German, and words that show it is English or French.
+    private static readonly Regex PortugueseOrGerman = new(@"[ãõßäöü]|(?<![\w'’-])(?:eu|tenho|tem|temos|uma|isso|isto|esse|este|esta|muito|mais|com|para|por|em|de|da|foi|ele|ela|quero|preciso|como|que|seu|meu|minha|ser|ter|fazer|vou|vai|cada|sobre|hoje|agora|ou|os|ich|und|nicht|das|ist|ein|eine|einen|einem|einer|der|dem|zu|auf|wir|uns|sie|es|auch|sich|sind|geht|uhr|von|wie|eins|zwei|drei|vier|sechs|sieben|acht|neun|zehn|elf|halb|bin|habe|haben|kann|muss|heute|morgen|hier|noch|nur|wenn|dann|oder|aber|mein|dein|sein|é|não|você|está|estou|são|há|já|também|então|só)(?![\w'’])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex EnglishOrFrench = new(@"(?<![\w'’-])(?:(?:the|and|you|that|this|to|i|of|we|my|your|our|are|have|can|what|with|how|when|if|but|they|he|she|there|here|please|yes|think|just|le|la|les|une|est|et|pas|il|elle|ce|vous|nous|dans|pour|avec|sur|alors|donc|oui)(?!\w)|(?:j|c|l|n|qu)['’](?=\w))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     // A mark that closes the words before it, unlike the dot that opens ".NET" or ".5".
     private static readonly Regex Mark = new(@"\G(?>[,.;:!?…]+)(?![\p{L}\p{N}_])", RegexOptions.CultureInvariant);
     private static readonly Regex CorrectionMarker = new(@"(?<![\p{L}\p{M}\p{N}_'’-])(?:correction|corrige)\s*:\s*(?=\S)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -24,7 +27,7 @@ public static partial class TextPipeline
         // A snippet expands only when the whole utterance matches an explicit trigger, which may hold a literal such as "node.js".
         var snippet = settings.Snippets.FirstOrDefault(s => s.Trigger.Trim().Equals(transcript.Trim().TrimEnd('.', '!', '?'), StringComparison.OrdinalIgnoreCase));
         if (snippet != null) return snippet.Expansion;
-        text = RemoveFillers(text, settings.Language == "fr");
+        text = RemoveFillers(text, settings.Language);
         foreach (var item in settings.Vocabulary.OrderByDescending(x => x.Spoken.Length))
         {
             if (string.IsNullOrWhiteSpace(item.Spoken)) continue;
@@ -46,7 +49,7 @@ public static partial class TextPipeline
 
     // Takes out hesitations with the spaces and commas that only belonged to them. A space the
     // recogniser wrote anywhere else, as before ".NET" or a French question mark, stays.
-    private static string RemoveFillers(string text, bool french)
+    private static string RemoveFillers(string text, string language)
     {
         var output = new StringBuilder(text.Length);
         var cursor = 0;
@@ -63,7 +66,7 @@ public static partial class TextPipeline
         foreach (Match filler in Filler.Matches(text))
         {
             // All capitals is an acronym, such as ERM.
-            if (filler.Index < cursor || filler.Value.All(char.IsUpper)) continue;
+            if (filler.Index < cursor || filler.Value.All(char.IsUpper) || IsWord(filler, text, language)) continue;
             Take(filler.Index);
             removed = true;
             capital |= char.IsUpper(filler.Value[0]) && OpensSentence(output);
@@ -85,7 +88,7 @@ public static partial class TextPipeline
                 if (output.Length > 0 && output[^1] == ',' && mark.Value[0] is ',' or '.' or '!' or '?' or '…') output.Length--;
                 // French writes a space before these marks, and the recogniser wrote it.
                 if (spaced && !ownComma && mark.Value[0] is '?' or '!' or ';' or ':' &&
-                    (french || filler.Value.StartsWith("eu", StringComparison.OrdinalIgnoreCase))) output.Append(' ');
+                    (language == "fr" || filler.Value.StartsWith("eu", StringComparison.OrdinalIgnoreCase))) output.Append(' ');
             }
             else if (next == text.Length || text[next] is '\r' or '\n') TrimSpaces(output);
             else if (spaced && output.Length > 0 && output[^1] is ',' or '.' or ';' or ':' or '!' or '?' or '…') output.Append(' ');
@@ -96,6 +99,18 @@ public static partial class TextPipeline
         var result = output.ToString();
         // Nothing but hesitation was said, so no lone mark is left behind.
         return result.All(c => char.IsWhiteSpace(c) || char.IsPunctuation(c)) ? "" : result;
+    }
+
+    // "Um" is a word in Portuguese and German, as in "um carro" and "um acht Uhr". Without a chosen
+    // language the other words of the text tell.
+    private static bool IsWord(Match filler, string text, string language)
+    {
+        if (!filler.Value.Equals("um", StringComparison.OrdinalIgnoreCase)) return false;
+        if (language != "auto") return language is "pt" or "de";
+        var next = SkipSpaces(text, filler.Index + filler.Length);
+        var setOff = next < text.Length && (text[next] == ',' ||
+            text[next] is '.' or '!' or '?' or '…' && OpensSentence(new StringBuilder(text, 0, filler.Index, 0)));
+        return !setOff && PortugueseOrGerman.IsMatch(text) && !EnglishOrFrench.IsMatch(text);
     }
 
     private static int SkipSpaces(string text, int index)

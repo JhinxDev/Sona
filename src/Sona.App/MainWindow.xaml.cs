@@ -529,7 +529,13 @@ public partial class MainWindow : Window
         var current = session; var recoverySequence = ClipboardSequence();
         var capture = suppliedTarget == null ? CaptureDestination("ready-draft") : new TargetCaptureResult(suppliedTarget, TargetCaptureStatus.Ready);
         var destination = capture.Target;
-        if (destination == null) { Status.Text = "Draft ready"; StatusDetail.Text = capture.Detail; RecoverClipboard(current.Draft, recoverySequence, false, capture.Status); return; }
+        if (destination == null)
+        {
+            Status.Text = "Draft ready"; StatusDetail.Text = capture.Detail;
+            recoverySequence = await ClipboardBackAsync(recoverySequence);
+            if (ReferenceEquals(current, session) && !shutdownPending) RecoverClipboard(current.Draft, recoverySequence, false, capture.Status);
+            return;
+        }
         activeApplication?.Refresh();
         if (suppliedTarget != null && destinationContext.DestinationChanged) { Status.Text = "Draft ready"; StatusDetail.Text = "Focus changed. Your draft stayed in Sona."; overlay.Hide(); destinationContext.End(); return; }
         cancellation?.Dispose(); cancellation = new();

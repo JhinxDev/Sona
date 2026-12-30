@@ -58,5 +58,15 @@ public partial class MainWindow
         if ((preferences.AutoInsert || requested) && outcome is
             ("NoCapturedField" or "FocusChanged" or "PageChanged" or "PageUnclear" or "MaybePasted" or "InsertionRefused" or "PasteUnconfirmed" or "PasteConfirmedSendWithheld" or "UnicodeUnconfirmed" or "UnicodeConfirmedSendWithheld"))
             lastRetainedDelivery = lastDelivery;
+        if (lastDelivery.ClipboardStatus == "Returning") _ = CompleteClipboardStatusAsync(lastDelivery);
+    }
+
+    // The old clipboard of an unconfirmed paste comes back after the dictation has ended.
+    private async Task CompleteClipboardStatusAsync(DeliveryObservation delivery)
+    {
+        await Task.WhenAny(insertion.ClipboardReturn);
+        var complete = delivery with { ClipboardStatus = insertion.LastClipboardStatus, ClipboardRestorationFailed = insertion.LastClipboardRestorationFailed };
+        if (ReferenceEquals(lastDelivery, delivery)) lastDelivery = complete;
+        if (ReferenceEquals(lastRetainedDelivery, delivery)) lastRetainedDelivery = complete;
     }
 }

@@ -4,7 +4,7 @@ using Sona.Core;
 // The cases in tests/shared/text-rules*.json are the text rules themselves, shared with other platforms.
 internal static class TextRuleFileChecks
 {
-    private sealed record Rule(string Name, string Style, Replacement[]? Vocabulary, Snippet[]? Snippets, string Input, string Expected);
+    private sealed record Rule(string Name, string Style, Replacement[]? Vocabulary, Snippet[]? Snippets, string Input, string Expected, string? Language);
 
     public static void Run(Action<bool, string> check)
     {
@@ -18,6 +18,7 @@ internal static class TextRuleFileChecks
                 var settings = new Preferences
                 {
                     Style = rule.Style switch { "clean" => "Clean", "verbatim" => "Verbatim", "notes" => "Notes", _ => throw new InvalidDataException("Unknown style in " + rule.Name) },
+                    Language = rule.Language ?? "auto",
                     Vocabulary = [.. rule.Vocabulary ?? []],
                     Snippets = [.. rule.Snippets ?? []]
                 };

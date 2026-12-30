@@ -347,7 +347,10 @@ internal static class CompletedDraftPasteChecks
         slow.Sequence++; slowApp.SetResult(); await pasting; await insertion.ClipboardReturn;
         Check(slow.RestoreAttempts == 0, "A copy by the owner while the old clipboard waits stays on the clipboard");
         var told = 0; insertion.LateRestoreFailed = () => told++;
-        await Held(new() { UnsupportedReadback = true, RestoreErrors = 3 }, false); await insertion.ClipboardReturn;
+        var busy = new FakePaste { UnsupportedReadback = true, RestoreErrors = 3 };
+        await Held(busy, false); await insertion.ClipboardReturn;
+        Check(told == 0 && busy.Restores == 1 && !insertion.LastClipboardRestorationFailed, "An app that holds the clipboard for a moment does not cost the owner's old content");
+        await Held(new() { UnsupportedReadback = true, RestoreErrors = 100 }, false); await insertion.ClipboardReturn;
         Check(told == 1 && insertion.LastClipboardRestorationFailed, "A restore that fails after the paste returned is still reported");
         return count;
     }

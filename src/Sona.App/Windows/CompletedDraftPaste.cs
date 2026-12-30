@@ -269,7 +269,8 @@ public sealed partial class Insertion
                     // A missing send acknowledgement is not a failed paste. Even
                     // uncertain pastes restore the prior clipboard and ask for review.
                     if (allowRecovery && !cancellation.IsCancellationRequested && !LastPasteRequested) { LastDraftOnClipboard = true; LastDraftClipboardSequence = sequence; LastClipboardStatus = "RecoveryRetained"; }
-                    else for (var attempt = 0; attempt < 3; attempt++)
+                    // Nobody waits for a late restore, so it outlasts an app that holds the clipboard for a few seconds.
+                    else for (var (attempt, tries, pause) = (1, late ? 40 : 3, late ? 100 : 40); attempt <= tries; attempt++)
                     {
                         if (transport.ClipboardSequence != sequence) { LastClipboardRestorationFailed = false; break; }
                         try
@@ -284,13 +285,13 @@ public sealed partial class Insertion
                             if (restored.Status == ClipboardChangeStatus.FailedOwnedPartial) sequence = restored.Sequence;
                             LastClipboardRestorationFailed = true;
                             LastClipboardStatus = "RestorationFailed";
-                            if (attempt < 2) await transport.Delay(40);
+                            if (attempt < tries) await transport.Delay(pause);
                         }
                         catch (Exception ex) when (ex is ExternalException or InvalidOperationException)
                         {
                             LastClipboardRestorationFailed = true;
                             LastClipboardStatus = "RestorationFailed";
-                            if (attempt < 2) await transport.Delay(40);
+                            if (attempt < tries) await transport.Delay(pause);
                         }
                     }
                 }
