@@ -3,6 +3,16 @@ import Observation
 import SonaCore
 import SwiftUI
 
+extension NSHostingView {
+    /// A view that takes the size of its window. By default SwiftUI also sets the smallest size of
+    /// the window, and measures it with the text squeezed into a very narrow column. A wrapped
+    /// sentence then makes the window taller than the screen.
+    convenience init(filling content: Content) {
+        self.init(rootView: content)
+        sizingOptions = []
+    }
+}
+
 /// The main window. Sona shows a Dock icon only while this window is open.
 @MainActor
 final class MainWindow: NSObject, NSWindowDelegate {
@@ -37,7 +47,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 760, height: 540)
-        window.contentView = NSHostingView(rootView: RootView(model: model))
+        window.contentView = NSHostingView(filling: RootView(model: model))
         window.delegate = self
         if !window.setFrameUsingName("Main") { window.center() }
         window.setFrameAutosaveName("Main")
@@ -65,7 +75,7 @@ final class OverlayPanel {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.hidesOnDeactivate = false
         panel.isMovable = false
-        panel.contentView = FirstClickView(rootView: OverlayView(model: model))
+        panel.contentView = FirstClickView(filling: OverlayView(model: model))
         follow()
     }
 

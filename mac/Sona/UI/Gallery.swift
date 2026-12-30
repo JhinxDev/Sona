@@ -60,9 +60,13 @@ private final class GalleryRun {
             shot.change(model)
             model.preferences.appearance = shot.isDark ? .dark : .light
             NSApplication.shared.appearance = NSAppearance(named: shot.isDark ? .darkAqua : .aqua)
-            window.contentView = NSHostingView(rootView: RootView(model: model).environment(\.stage, shot.stage))
+            window.contentView = NSHostingView(filling: RootView(model: model).environment(\.stage, shot.stage))
             window.setContentSize(shot.size)
             await capture(window, as: shot.name, scrolledTo: shot.scroll)
+            // A page must never make the window larger. A small screen may make it a little lower.
+            if let size = window.contentView?.frame.size, size.width > shot.size.width || size.height > shot.size.height {
+                failed.append("\(shot.name) made the window \(Int(size.width))x\(Int(size.height))")
+            }
         }
         window.orderOut(nil)
     }
@@ -81,7 +85,7 @@ private final class GalleryRun {
                 GalleryContent.reset(model)
                 shot.change(model)
                 window.contentView = NSHostingView(
-                    rootView: OverlayView(model: model).environment(\.stage, shot.stage))
+                    filling: OverlayView(model: model).environment(\.stage, shot.stage))
                 window.orderFrontRegardless()
                 await capture(window, as: "pill-\(shot.name)-on-\(ground)")
             }

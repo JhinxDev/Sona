@@ -9,6 +9,10 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: "Settings", detail: "Changes are saved as you make them.")
                 .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+            Rectangle()
+                .fill(Theme.line)
+                .frame(height: 1)
             Form {
                 ShortcutSettings(model: model)
                 MicrophoneSettings(model: model)
@@ -74,12 +78,14 @@ private struct MicrophoneSettings: View {
             case .notAsked:
                 LabeledContent {
                     Button("Allow Microphone") { Task { _ = await model.permissions.requestMicrophone() } }
+                        .tint(Theme.accent)
                 } label: {
                     Text("Sona has not asked to use the microphone yet.")
                 }
             case .denied:
                 LabeledContent {
                     Button("Open System Settings") { model.permissions.openMicrophoneSettings() }
+                        .tint(Theme.accent)
                 } label: {
                     StatusLine(
                         text: "The microphone is turned off for Sona.",
@@ -232,6 +238,7 @@ private struct UpdateSettings: View {
                     Button("Check Now") { model.checkForUpdate() }
                         .disabled(update == .checking)
                 }
+                .tint(Theme.accent)
             } label: {
                 Text("Sona \(model.version)")
                     .monospacedDigit()
@@ -263,6 +270,7 @@ private struct AboutSettings: View {
         Section("Command line and AI agents") {
             LabeledContent {
                 Button("Copy Path") { model.copyToClipboard(toolPath) }
+                    .tint(Theme.accent)
             } label: {
                 Text("The sona command")
                 Text(toolPath)
@@ -274,6 +282,7 @@ private struct AboutSettings: View {
         Section {
             LabeledContent("Guided setup") {
                 Button("Run Setup Again") { model.preferences.onboardingDone = false }
+                    .tint(Theme.accent)
             }
         }
     }

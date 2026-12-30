@@ -17,6 +17,7 @@ struct ControlAccess: View {
                 }
                 Button("Open System Settings", action: openSettings)
                     .prominent(showsSteps)
+                    .tint(Theme.accent)
                     .controlSize(showsSteps ? .large : .regular)
                 if access == .missing {
                     Text("On the list already, after an update? Remove Sona with the minus button and add it again.")

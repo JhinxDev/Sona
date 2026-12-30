@@ -46,7 +46,7 @@ private struct LicenceRow: View {
         LabeledContent {
             HStack(spacing: 10) {
                 Text(licence.licence)
-                button
+                button.tint(Theme.accent)
             }
         } label: {
             Text(licence.name)
@@ -86,6 +86,7 @@ private struct LicenceText: View {
             HStack {
                 Spacer()
                 Button("Done") { dismiss() }
+                    .prominent()
                     .keyboardShortcut(.defaultAction)
             }
         }

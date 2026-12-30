@@ -21,7 +21,7 @@ public enum SpeechModelCatalog {
     public static let all: [SpeechModel] = [
         SpeechModel(
             id: "parakeet-v3", name: "Parakeet TDT 0.6B v3",
-            summary: "NVIDIA Parakeet. Fast and accurate, 25 European languages. Needs Apple silicon.",
+            summary: "Fast and accurate, by NVIDIA. Needs Apple silicon.",
             engine: .parakeet, bytes: 483_000_000, fileName: nil, url: nil, sha256: nil,
             needsAppleSilicon: true, licence: "CC-BY-4.0"),
         whisper(

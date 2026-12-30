@@ -158,6 +158,7 @@ struct RulesView: View {
                 cell(row.id, isSecond: true, problem: nil)
             }
         }
+        .alternatingRowBackgrounds(.disabled)
         .scrollContentBackground(.hidden)
         .fieldSurface()
         .overlay {
@@ -272,8 +273,11 @@ private struct TryRules: View {
                 .accessibilityAddTraits(.isHeader)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 TextField(kind.samplePrompt, text: $sample, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
                     .lineLimit(1...3)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .fieldSurface()
                     .frame(maxWidth: .infinity)
                 Image(systemName: "arrow.right")
                     .foregroundStyle(Theme.secondary)
