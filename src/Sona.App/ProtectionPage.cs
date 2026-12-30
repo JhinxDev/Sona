@@ -47,7 +47,8 @@ public partial class MainWindow
     {
         if (protection == null) return;
         try { using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(7)); await protection.EndOwnRecordingAsync(deadline.Token); }
-        catch (Exception ex) when (ex is IOException or OperationCanceledException or System.Security.SecurityException) { ProtectionResult.Text = "Discord restoration needs retry. Pause protection or reconnect."; }
+        // Callers go on to end the dictation, so nothing may escape from here.
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ProtectionResult.Text = "Discord restoration needs retry. Pause protection or reconnect."; }
     }
     private async void SaveProtection_Click(object sender, RoutedEventArgs e)
     {
@@ -159,7 +160,7 @@ public partial class MainWindow
             ProtectionResult.Text = PersistDiscordConnectionChoice(false) ? "Discord connected." : "Connected for now. Could not save this choice; reconnect may be needed after restarting Sona.";
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or UnauthorizedAccessException or JsonException)
-        { ProtectionResult.Text = "Could not connect. Open Discord, check your setup, and try again."; }
+        { ProtectionResult.Text = ex is DiscordElevatedException ? ex.Message : "Could not connect. Open Discord, check your setup, and try again."; }
         finally { discordConnectionBusy = false; preferencesApplying = false; RefreshSettingsActions(); RefreshDiscordConnection(); }
     }
     private async void DisconnectDiscord_Click(object sender, RoutedEventArgs e)

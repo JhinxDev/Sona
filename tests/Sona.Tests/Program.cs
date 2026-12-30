@@ -314,6 +314,7 @@ Check(Preferences.Load(keptVocabulary).Vocabulary.Single() == new Replacement("n
 var modelRanForFillers = false;
 var fillerOnly = await CleanupProcessor.RunAsync("Um, uh.", cleanupPrefs, "Codex", (prompt, ct) => { modelRanForFillers = true; return Task.FromResult("."); }, CancellationToken.None);
 Check(fillerOnly.Text == "" && !fillerOnly.Applied && !modelRanForFillers, "An utterance of fillers stays empty without asking the cleanup model");
+await DictationFixChecks.RunAsync(Check);
 Console.WriteLine($"{count} checks passed.");
 
 sealed class FakeVoice : IVoiceProtectionTransport

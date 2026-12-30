@@ -38,10 +38,10 @@ public sealed class Transcriber
         if (model.IsTranscribeCpp) return Models.Present(id) && TranscribeAssets.Present(TranscribeUsesCuda(preferences));
         return Models.Present(id) && (ModelCatalog.NeedsCuda(id) ? preferences.Engine != "FastCpu" && CudaEngineAvailable : CpuEngineAvailable || preferences.Engine != "FastCpu" && CudaEngineAvailable);
     }
-    public Task<string> RunAsync(byte[] wav, Preferences preferences, CancellationToken cancellation)
+    public Task<string> RunAsync(byte[] wav, Preferences preferences, CancellationToken cancellation, CancellationToken? previewSession = null)
     {
         if (!AvailableFor(preferences)) { Array.Clear(wav); throw new IOException("The selected local transcription engine is missing. Run setup-runtime.ps1."); }
-        return resident.RunAsync(wav, preferences, cancellation);
+        return resident.RunAsync(wav, preferences, cancellation, previewSession);
     }
     internal async Task CleanupOrRetainAsync(string directory)
     {

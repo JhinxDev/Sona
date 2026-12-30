@@ -49,6 +49,12 @@ internal sealed class ProtectionService : IAsyncDisposable
         { throw new IOException("Discord process state is unavailable. Check call protection before recording.", ex); }
     }
     private bool DiscordClosed() => !transport.Connected && !isDiscordRunning();
+    // Discord restores the voice settings itself when its RPC connection ends. With the
+    // process gone there is nothing left for Sona to restore, so the ownership goes too.
+    private async Task ForgetClosedDiscordAsync(CancellationToken cancellation)
+    {
+        if (controller.OwnsChanges && DiscordClosed()) await controller.ConnectionLostAsync(cancellation);
+    }
     public void Start() => loop = PollAsync();
     public async Task ConfigureAsync(Preferences settings, CancellationToken cancellation)
     {
@@ -66,6 +72,7 @@ internal sealed class ProtectionService : IAsyncDisposable
     {
         var wasEnabled = enabled;
         watched = settings.WatchedApps.ToArray();
+        await ForgetClosedDiscordAsync(cancellation);
         // A rollback to paused must never briefly acquire the active source.
         if (restorePause == true || !settings.ProtectionEnabled && enabled) await controller.PauseAsync(true, cancellation);
         await controller.ConfigureAsync(settings.SilenceIncoming, settings.ProtectionReleaseDelayMs, cancellation);
@@ -112,6 +119,7 @@ internal sealed class ProtectionService : IAsyncDisposable
         connectionSuppressed = true;
         try
         {
+            await ForgetClosedDiscordAsync(cancellation);
             await controller.PauseAsync(true, cancellation);
             await controller.SetSourcesAsync(Array.Empty<string>(), cancellation);
             await transport.DisconnectAsync();
@@ -138,6 +146,7 @@ internal sealed class ProtectionService : IAsyncDisposable
         {
             // Track the actual recording even when protection is off or paused.
             ownRecording = true;
+            await ForgetClosedDiscordAsync(cancellation);
             if (enabled && connectionSuppressed)
             {
                 if (controller.OwnsChanges) throw new IOException("Discord restoration needs retry before recording.");
@@ -146,7 +155,6 @@ internal sealed class ProtectionService : IAsyncDisposable
             if (!enabled || controller.Paused) return;
             if (DiscordClosed())
             {
-                if (controller.OwnsChanges) throw new IOException("Discord restoration needs retry before recording.");
                 // Retain the source so protection can engage if Discord opens mid-dictation.
                 ownRecording = true; Status = "Discord closed · dictation available"; return;
             }
@@ -161,7 +169,7 @@ internal sealed class ProtectionService : IAsyncDisposable
     public async Task EndOwnRecordingAsync(CancellationToken cancellation)
     {
         await gate.WaitAsync(cancellation);
-        try { ownRecording = false; if (connectionSuppressed) { Status = "Disconnected"; return; } if (!transport.Connected && !controller.OwnsChanges) { Status = DiscordClosed() ? "Discord closed · dictation available" : "Discord protection unavailable; reconnect from Settings"; return; } if (enabled || controller.OwnsChanges) { await controller.SetSourcesAsync(Sources(), cancellation); Status = controller.Status; } }
+        try { ownRecording = false; await ForgetClosedDiscordAsync(cancellation); if (connectionSuppressed) { Status = "Disconnected"; return; } if (!transport.Connected && !controller.OwnsChanges) { Status = DiscordClosed() ? "Discord closed · dictation available" : "Discord protection unavailable; reconnect from Settings"; return; } if (enabled || controller.OwnsChanges) { await controller.SetSourcesAsync(Sources(), cancellation); Status = controller.Status; } }
         finally { gate.Release(); }
     }
     public async Task PauseAsync(bool pause, CancellationToken cancellation)
@@ -171,6 +179,7 @@ internal sealed class ProtectionService : IAsyncDisposable
         {
             if (connectionSuppressed && !pause) { Status = "Disconnected"; return; }
             if (!enabled && !pause) { Status = "Off"; return; }
+            await ForgetClosedDiscordAsync(cancellation);
             if (!pause && controller.Paused) await controller.SetSourcesAsync(Sources(), cancellation);
             await controller.PauseAsync(pause, cancellation); Status = controller.Status;
         }
@@ -194,7 +203,8 @@ internal sealed class ProtectionService : IAsyncDisposable
                 {
                     if (DiscordClosed())
                     {
-                        Status = controller.OwnsChanges ? "Discord restoration needs retry" : "Discord closed · dictation available";
+                        await ForgetClosedDiscordAsync(deadline.Token);
+                        Status = "Discord closed · dictation available";
                         reconnectAfter = DateTime.MinValue; failures = 0; continue;
                     }
                     if (DateTime.UtcNow < reconnectAfter) continue;
@@ -218,7 +228,7 @@ internal sealed class ProtectionService : IAsyncDisposable
     public async Task RestoreForQuitAsync(CancellationToken cancellation)
     {
         await gate.WaitAsync(cancellation);
-        try { await controller.CloseAsync(cancellation); enabled = false; Status = "Stopped"; }
+        try { await ForgetClosedDiscordAsync(cancellation); await controller.CloseAsync(cancellation); enabled = false; Status = "Stopped"; }
         finally { gate.Release(); }
     }
     public async ValueTask DisposeAsync()

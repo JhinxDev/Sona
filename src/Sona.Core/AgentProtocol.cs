@@ -78,7 +78,7 @@ public static class AgentSettings
                     next.CleanupInstructions = rawInstructions.Trim(); break;
                 case "cleanupIdleMinutes": if (!property.Value.TryGetInt32(out var cleanupMinutes) || cleanupMinutes is < 0 or > 240) throw new ArgumentException("Invalid cleanup idle timeout."); next.CleanupIdleMinutes = cleanupMinutes; break;
                 case "style": next.Style = Choice(property.Value, "Clean", "Verbatim", "Notes"); break;
-                case "device": if (!property.Value.TryGetInt32(out var device) || device is < -1 or > 255) throw new ArgumentException("Invalid device."); next.Device = device; break;
+                case "device": if (!property.Value.TryGetInt32(out var device) || device is < -1 or > 255) throw new ArgumentException("Invalid device."); if (device != next.Device || device == -1) { next.Device = device; next.DeviceName = ""; } break;
                 case "pasteCompletedDraft": next.PasteCompletedDraft = Boolean(property.Value); break;
                 case "soundEffects": next.SoundEffects = Boolean(property.Value); break;
                 case "enterToSend": next.EnterToSend = Boolean(property.Value); break;

@@ -231,7 +231,11 @@ public partial class MainWindow
     }
     private void History_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && History.SelectedItem is HistoryItem item)
+        if (e.Key != Key.Enter) return;
+        // Enter on a row's Copy or Delete button presses that button.
+        for (var current = e.OriginalSource as DependencyObject; current != null && !ReferenceEquals(current, History); current = VisualTreeHelper.GetParent(current))
+            if (current is ButtonBase) return;
+        if (History.SelectedItem is HistoryItem item)
         {
             RestoreHistoryDraft(item);
             e.Handled = true;
@@ -312,6 +316,8 @@ public partial class MainWindow
     private void RestoreHistoryDraft(HistoryItem item)
     {
         if (SettingsBusy) { HistoryResult.Text = "Finish or cancel dictation before opening a history draft."; return; }
+        // Keep the edits of the draft that is about to be replaced, also when it is the same record.
+        RetainCurrentDraft(); item = historyEntries.FirstOrDefault(x => x.Id == item.Id) ?? item;
         cancellation?.Cancel(); preparedInsertionTest = insertionTestHolding = false; target = null;
         session = new(); session.Begin(); session.Stop(); session.Complete(item.Original, item.Draft);
         if (item.Inserted) session.MarkInserted();

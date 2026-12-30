@@ -81,6 +81,9 @@ public sealed partial class Insertion
         if (ModifiersDown() || transport.EnterHeld || !Same(target, captured.Target))
             return RefuseBeforeInput("Focus or held keys changed. Your draft stays in Sona.");
         object? previous = null; uint sequence = 0, capturedAt = 0; bool changed = false, pasted = false, confirmed = false, allowRecovery = false, unicode = false;
+        // Time waited since the paste gesture.
+        var held = 0;
+        async Task Hold(int milliseconds) { await transport.Delay(milliseconds); held += milliseconds; }
         try
         {
             LastClipboardStatus = "Capturing";
@@ -149,7 +152,7 @@ public sealed partial class Insertion
             LastPasteReadback = PasteReadback.Unavailable;
             for (var i = 0; i < 12; i++)
             {
-                await transport.Delay(100);
+                await Hold(100);
                 if (cancellation.IsCancellationRequested)
                 {
                     LastPasteReadback = PasteReadback.Cancelled;
@@ -206,7 +209,7 @@ public sealed partial class Insertion
             if (!confirmed && !unicode && pasted && !readbackInterrupted && !readbackMixed && LastPasteReadback == PasteReadback.Unavailable &&
                 before == null && documentBefore == null && !cancellation.IsCancellationRequested)
             {
-                await transport.Delay(180);
+                await Hold(180);
                 var submitCapture = CapturePasteTarget(target);
                 if (!OtherPage() && !cancellation.IsCancellationRequested && !Pressing() && !transport.EnterHeld && transport.ClipboardSequence == sequence &&
                     submitCapture.Target is { } sameComposer && Same(target, sameComposer) && IsForegroundWindow(sameComposer))
@@ -237,6 +240,10 @@ public sealed partial class Insertion
         }
         finally
         {
+            // A slow app reads the clipboard late. Taking the draft away too early makes it paste,
+            // and maybe send, what was there before. A newer copy by the owner ends the wait.
+            if (pasted && !unicode && !confirmed && changed)
+                while (held < UnconfirmedPasteHoldMilliseconds && transport.ClipboardSequence == sequence) await Hold(100);
             // A newer owner copy always wins. Never restore across a clipboard change.
             if (changed && transport.ClipboardSequence == sequence)
             {
@@ -272,6 +279,7 @@ public sealed partial class Insertion
             (previous as IDisposable)?.Dispose();
         }
     }
+    private const int UnconfirmedPasteHoldMilliseconds = 2500;
     private static string ClassifyClipboardCaptureFailure(Exception error) => error switch
     {
         InvalidOperationException => "OwnerOrThreadUnavailable",
@@ -378,7 +386,7 @@ public sealed partial class Insertion
                 var text = element.TryGetCurrentPattern(pattern, out var provider) ? getText(provider) : null;
                 return text?.Length <= DraftLimits.MaximumCharacters * 2 ? text : null;
             }
-            catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException or UnauthorizedAccessException) { return null; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
         }
     }
 }

@@ -50,6 +50,11 @@ public partial class MainWindow : Window
     private bool preparing;
     private int cancellationRequestsPending;
     private bool recordingLimitReached;
+    // The dictation whose recording is over and whose draft is being made.
+    private DictationSession? finishing;
+    private bool leftDesktop;
+    internal Action? ShortcutResetForTests { get; set; }
+    internal bool NotifyErrorsForTests { get; set; }
     internal Func<CancellationToken, Task>? PreparationForTests { get; set; }
     internal Func<Recorder>? RecorderForTests { get; set; }
     internal Action<string>? ClipboardForTests { get; set; }
@@ -91,7 +96,7 @@ public partial class MainWindow : Window
         InitializeAppearance(); InitializeCleanup();
         InitializeAppModes(); InitializeOnboarding();
         overlay.QuickCleanupRequested += CycleQuickCleanup; RefreshQuickCleanup();
-        overlay.ReviewRequested += OpenDraftFromOverlay; overlay.StopRequested += StartStop; overlay.CancelRequested += RequestCancel; overlay.NoticeDismissed += () => StopWaiting();
+        overlay.ReviewRequested += OpenDraftFromOverlay; overlay.RetryRequested += StartRetry; overlay.StopRequested += StartStop; overlay.CancelRequested += RequestCancel; overlay.NoticeDismissed += () => StopWaiting();
         returnTimer.Tick += (_, _) => LookForReturn();
         foreach (var text in new[] { Draft, Original, CleanedSuggestion }) DataObject.AddCopyingHandler(text, (_, _) => OwnerCopies());
         barPreview.Tick += (_, _) => { barPreview.Stop(); if (recorder == null && !processing && !insertionTestHolding) overlay.Hide(); };
@@ -100,7 +105,7 @@ public partial class MainWindow : Window
         timer.Tick += (_, _) => RecordingTick();
         SystemEvents.PowerModeChanged += PowerChanged;
         SystemEvents.SessionSwitch += SessionChanged;
-        Closed += (_, _) => { StopMicTest(); SystemEvents.PowerModeChanged -= PowerChanged; SystemEvents.SessionSwitch -= SessionChanged; protectionTimer.Stop(); StopEverything(); windowClosed = true; _ = agentServer?.DisposeAsync(); agentServer = null; soundFeedback.Dispose(); activeApplication?.Dispose(); escape.Dispose(); hotkeys?.Dispose(); insertion.Dispose(); overlay.Close(); livePolling?.Dispose(); tray?.Dispose(); cancellation?.Dispose(); cancellation = null; };
+        Closed += (_, _) => { StopMicTest(); SystemEvents.PowerModeChanged -= PowerChanged; SystemEvents.SessionSwitch -= SessionChanged; protectionTimer.Stop(); StopEverything(); DiscardKeptRecording(); windowClosed = true; _ = agentServer?.DisposeAsync(); agentServer = null; soundFeedback.Dispose(); activeApplication?.Dispose(); escape.Dispose(); hotkeys?.Dispose(); insertion.Dispose(); overlay.Close(); livePolling?.Dispose(); tray?.Dispose(); cancellation?.Dispose(); cancellation = null; };
         Loaded += (_, _) => { if (!arguments.Contains("--start-hidden") && !arguments.Contains("--start-minimized")) _ = PlayFeedbackAsync(FeedbackCue.Open); };
         Closing += ClosingWindow;
         Pages.SelectionChanged += Pages_SelectionChanged;
@@ -230,6 +235,7 @@ public partial class MainWindow : Window
         if (transcriber.ResidentCleanupPending) { const string msg = "The previous model still needs cleanup. Use Unload now before recording again."; StatusDetail.Text = msg; NotifyTrayErrorIfHidden("Sona needs attention", msg); return false; }
         if (!transcriber.AvailableFor(preferences)) { const string msg = "Install the selected local engine before recording."; ReportError(msg); NotifyTrayErrorIfHidden("Sona needs attention", msg); return false; }
         SetWaitingAside();
+        DiscardKeptRecording(); leftDesktop = false;
         cancellation?.Dispose(); cancellation = new(); submitOnComplete = false; recordingLimitReached = recordingInterrupted = false; fallbackCopied = false; pendingSubmission.Complete();
         // Own preparation before the first asynchronous readiness wait. A late
         // capture cannot install a destination into a cancelled or newer session.
@@ -265,13 +271,19 @@ public partial class MainWindow : Window
             captureCancellation.Token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(session, captureSession) || captureSession.State != SessionState.Recording || shutdownPending) return false;
             if (admission != null && !admission()) { Cancel(); return false; }
-            if (arguments.Contains("--test-ui") && PreparationForTests != null) await PreparationForTests(captureCancellation.Token);
-            else if (protection != null)
+            try
             {
-                Status.Text = "Preparing call protection";
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(captureCancellation.Token); deadline.CancelAfter(TimeSpan.FromSeconds(12));
-                await protection.BeginOwnRecordingAsync(deadline.Token);
+                if (arguments.Contains("--test-ui") && PreparationForTests != null) await PreparationForTests(captureCancellation.Token);
+                else if (protection != null)
+                {
+                    Status.Text = "Preparing call protection";
+                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(captureCancellation.Token); deadline.CancelAfter(TimeSpan.FromSeconds(12));
+                    await protection.BeginOwnRecordingAsync(deadline.Token);
+                }
             }
+            // A time limit of the call protection, not a cancel by the owner.
+            catch (OperationCanceledException) when (!captureToken.IsCancellationRequested)
+            { throw new IOException("Discord did not answer in time. Check Discord, or turn call protection off to dictate."); }
             captureCancellation.Token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(session, captureSession) || captureSession.State != SessionState.Recording || shutdownPending) return false;
             if (admission != null && !admission()) { Cancel(); return false; }
@@ -286,10 +298,12 @@ public partial class MainWindow : Window
                     operation = StopAsync(retainOnly: true);
             });
             if (admission != null && !admission()) { Cancel(); return false; }
-            capture.Start(preferences.Device);
+            var microphone = ResolveMicrophone(preferences.DeviceName, preferences.Device);
+            capture.Start(microphone.Device);
             if (admission != null && !admission()) { Cancel(); return false; }
             hotkeys?.Recording(true); timer.Start();
             Status.Text = "Listening"; StatusDetail.Text = target == null ? recordingCapture.Detail : "Destination: " + Insertion.AppName(target) + ". Keep that composer focused. Esc cancels."; RecordButton.Content = "Stop";
+            if (microphone.Missing != null) StatusDetail.Text = microphone.Missing + " is not connected, so Sona uses the Windows default microphone. " + StatusDetail.Text;
             overlay.UpdateTarget(destinationContext.Label);
             overlay.UpdateAppIcon(destinationContext.Icon);
             overlay.Update("Listening", "Esc to cancel"); overlay.ShowFor(target?.Window ?? 0);
@@ -297,12 +311,18 @@ public partial class MainWindow : Window
             return true;
         }
         catch (OperationCanceledException) { if (ReferenceEquals(session, captureSession)) Cancel(); return false; }
-        catch (Exception ex) when (ex is IOException or NAudio.MmException or InvalidOperationException or System.Text.Json.JsonException)
+        // Any fault ends the session: it must never stay in Recording without a recorder.
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             if (ReferenceEquals(session, captureSession))
             {
                 recorder?.Dispose(); recorder = null; captureSession.Fail(ex.Message);
-                var detail = ex is IOException ? ex.Message : "Microphone or call protection unavailable. Check Settings and reconnect Discord.";
+                var detail = ex switch
+                {
+                    IOException => ex.Message,
+                    NAudio.MmException or InvalidOperationException or System.Text.Json.JsonException => "Microphone or call protection unavailable. Check Settings and reconnect Discord.",
+                    _ => "Dictation could not start. " + ex.Message
+                };
                 ReportError(detail);
                 NotifyTrayErrorIfHidden("Sona needs attention", detail);
             }
@@ -335,6 +355,7 @@ public partial class MainWindow : Window
     {
         var current = session; var active = recorder;
         if (current == null || active == null || !current.Stop()) return;
+        finishing = current;
         var stoppedByEnter = submitOnComplete;
         recordingLimitReached = active.Elapsed >= RecordingLimits.MaximumSeconds || active.LimitReached;
         retainOnly |= recordingLimitReached;
@@ -345,11 +366,14 @@ public partial class MainWindow : Window
         processing = true; pendingSubmission.Begin(!retainOnly && preferences.EnterToSend); RefreshQuickCleanup(); RefreshSettingsActions();
         var recoverySequence = ClipboardSequence(); var pasteAttempted = false; var historyAdded = false;
         FieldPlace? waitsAt = null; long? copiedAt = null; string? keptOut = null; bool? earlierCopied = null;
+        // The recording, until its words exist.
+        byte[]? unrecognized = null;
         RecordButton.Content = "Record";
         try
         {
             Status.Text = "Making your draft"; StatusDetail.Text = "Transcribing locally. Esc still cancels."; overlay.Update("Transcribing", "Esc cancels");
             var wav = await active.StopAsync();
+            unrecognized = wav;
             var stopTimedOut = active.StopTimedOut;
             recordingInterrupted = active.StopInterrupted || stopTimedOut;
             if (recordingInterrupted) { retainOnly = true; submitOnComplete = false; pendingSubmission.Begin(false); }
@@ -357,7 +381,7 @@ public partial class MainWindow : Window
             if (active.LimitReached) { retainOnly = recordingLimitReached = true; submitOnComplete = false; pendingSubmission.Begin(false); }
             active.Dispose();
             await ReleaseOwnProtectionAsync();
-            if (!retainOnly && (!stoppedByEnter || protection != null))
+            if (!retainOnly && !leftDesktop && (!stoppedByEnter || protection != null))
             {
                 TryReconfirmSameFieldTarget(current);
                 if (!ReferenceEquals(current, session) || current.State == SessionState.Cancelled) return;
@@ -381,9 +405,8 @@ public partial class MainWindow : Window
             }
             catch (Exception) { _ = liveOperation.Exception; }
             string original;
-            if (previewOriginal != null && previewAudioBytes == active.CapturedBytes)
-            { original = previewOriginal; Array.Clear(wav); }
-            else original = await RecognizeAsync(wav, cancellation!.Token);
+            if (previewOriginal != null && previewAudioBytes == active.CapturedBytes) original = previewOriginal;
+            else original = await RecognizeAsync((byte[])wav.Clone(), cancellation!.Token);
             if (current.State == SessionState.Cancelled || !ReferenceEquals(current, session)) return;
             ShowFinalRaw(original);
             var cleanupResult = await PolishAsync(original, cancellation!.Token, settings: sessionDeliveryPreferences);
@@ -392,7 +415,10 @@ public partial class MainWindow : Window
             cancellation.Token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(current, session) || current.State == SessionState.Cancelled) return;
             submitOnComplete |= pendingSubmission.IsRequested;
-            if (!current.Complete(original, CompleteLiveDraft(original, cleanupResult.Text, cleanupResult.Applied))) { Render(current); Status.Text = "No draft to insert"; StatusDetail.Text = liveDraft?.ManuallyEdited == true ? "Your empty edit was kept. The original and cleanup suggestion remain available for review." : current.Error; stopFailureTitle = "No speech detected"; stopFailureDetail = StatusDetail.Text; return; }
+            if (leftDesktop) { retainOnly = true; submitOnComplete = false; }
+            var completed = current.Complete(original, CompleteLiveDraft(original, cleanupResult.Text, cleanupResult.Applied));
+            Array.Clear(wav); unrecognized = null;
+            if (!completed) { Render(current); Status.Text = "No draft to insert"; StatusDetail.Text = liveDraft?.ManuallyEdited == true ? "Your empty edit was kept. The original and cleanup suggestion remain available for review." : current.Error; stopFailureTitle = "No speech detected"; stopFailureDetail = StatusDetail.Text; return; }
             (recoverySequence, earlierCopied) = ReplaceWaiting(recoverySequence);
             Render(current); AddHistory(current, persist: false); historyAdded = true; completedFeedback = FeedbackCue.Ready;
             var clipboardDetail = cleanupResult.Applied ? " Polished locally." : "";
@@ -402,7 +428,7 @@ public partial class MainWindow : Window
                 catch (COMException) { clipboardDetail += " Clipboard is busy; use Copy draft to retry."; }
             }
             activeApplication?.Refresh();
-            if (!retainOnly && preferences.AutoInsert && !submitOnComplete && liveDraft?.ManuallyEdited != true)
+            if (!retainOnly && !leftDesktop && preferences.AutoInsert && !submitOnComplete && liveDraft?.ManuallyEdited != true)
             {
                 TryReconfirmSameFieldTarget(current);
                 if (!ReferenceEquals(current, session) || current.State == SessionState.Cancelled) return;
@@ -425,9 +451,9 @@ public partial class MainWindow : Window
                 }
             }
             // One text box can serve several chats, so the page has to be the one where the dictation started.
-            var place = retainOnly || target == null || liveDraft?.ManuallyEdited == true ? null : startPage.Final;
+            var place = retainOnly || leftDesktop || target == null || liveDraft?.ManuallyEdited == true ? null : startPage.Final;
             var mayWait = place != null && DraftCanWait;
-            if (!retainOnly && (preferences.AutoInsert || submitOnComplete) && target != null && !destinationContext.DestinationChanged && liveDraft?.ManuallyEdited != true)
+            if (!retainOnly && !leftDesktop && (preferences.AutoInsert || submitOnComplete) && target != null && !destinationContext.DestinationChanged && liveDraft?.ManuallyEdited != true)
             {
                 overlay.Update("Preparing your draft", submitOnComplete ? "Insert, then Enter in the captured composer" : "Inserting the complete draft");
                 pasteAttempted = preferences.PasteCompletedDraft || submitOnComplete;
@@ -443,14 +469,16 @@ public partial class MainWindow : Window
                 if (pasteAttempted && insertion.LastClipboardRestorationFailed)
                     StatusDetail.Text += " Windows could not restore all previous clipboard content.";
             }
-            else { Status.Text = "Draft ready"; StatusDetail.Text = (recordingInterrupted ? "The microphone was interrupted. Audio captured so far was recovered for review; nothing was pasted or sent." : retainOnly ? "The five-minute recording limit was reached. Your draft is ready for review; nothing was pasted or sent." : liveDraft?.ManuallyEdited == true ? "Your edits are protected. Review the final original and cleaned suggestion below." : target == null ? recordingCapture?.Detail ?? "The destination could not be captured. Your draft stays in Sona." : destinationContext.DestinationChanged ? "Focus changed. Your draft stayed in Sona instead of going into another field." : "Review it here, or copy it when you are ready.") + clipboardDetail; }
+            else { Status.Text = "Draft ready"; StatusDetail.Text = (leftDesktop ? LeftDesktopDetail : recordingInterrupted ? "The microphone was interrupted. Audio captured so far was recovered for review; nothing was pasted or sent." : retainOnly ? "The five-minute recording limit was reached. Your draft is ready for review; nothing was pasted or sent." : liveDraft?.ManuallyEdited == true ? "Your edits are protected. Review the final original and cleaned suggestion below." : target == null ? recordingCapture?.Detail ?? "The destination could not be captured. Your draft stays in Sona." : destinationContext.DestinationChanged ? "Focus changed. Your draft stayed in Sona instead of going into another field." : "Review it here, or copy it when you are ready.") + clipboardDetail; }
             DescribeSessionMode();
-            if (mayWait && current.State == SessionState.Ready && (destinationContext.DestinationChanged || insertion.LastRefusedBeforeInput) && !MaybePasted(copiedAt) && !PageChangedByItself(target!, place!)) waitsAt = place;
+            if (mayWait && !leftDesktop && current.State == SessionState.Ready && (destinationContext.DestinationChanged || insertion.LastRefusedBeforeInput) && !MaybePasted(copiedAt) && !PageChangedByItself(target!, place!)) waitsAt = place;
             if (pasteAttempted && mayWait) recoverySequence = OwnersClipboard(recoverySequence);
-            if (waitsAt == null && !retainOnly && !cancellation!.IsCancellationRequested && (preferences.AutoInsert || submitOnComplete) && liveDraft?.ManuallyEdited != true &&
+            if (waitsAt == null && !retainOnly && !leftDesktop && !cancellation!.IsCancellationRequested && (preferences.AutoInsert || submitOnComplete) && liveDraft?.ManuallyEdited != true &&
                 (current.State == SessionState.Ready || pasteAttempted && (!(insertion.LastPasteConfirmed || insertion.LastUnicodeConfirmed) || submitOnComplete && !insertion.LastSubmissionAccepted)))
                 RecoverClipboard(current.Draft, recoverySequence, pasteAttempted, recordingCapture?.Status);
         }
+        // Leaving the desktop stops a paste that is under way. The finished draft stays.
+        catch (OperationCanceledException) when (leftDesktop && current.State == SessionState.Ready) { Status.Text = "Draft ready"; StatusDetail.Text = LeftDesktopDetail; }
         catch (OperationCanceledException) { current.Cancel(); Status.Text = "Cancelled"; StatusDetail.Text = "Nothing was inserted."; }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidOperationException or NAudio.MmException or TimeoutException) { current.Fail(ex.Message); Status.Text = "Your draft was left untouched"; StatusDetail.Text = ex.Message; stopFailureTitle = "Dictation failed"; stopFailureDetail = ex.Message; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -467,9 +495,18 @@ public partial class MainWindow : Window
         {
             if (historyAdded) SaveHistory();
             ObserveDelivery(current, retainOnly, pasteAttempted, stoppedByEnter, waits: waitsAt != null, keptOut: keptOut);
-            timer.Stop(); pendingSubmission.Complete(); active.Dispose(); await ReleaseOwnProtectionAsync(); processing = false; RefreshQuickCleanup(); escape.Arm(false); hotkeys?.Recording(false); overlay.Hide(); destinationContext.End(); RefreshSettingsActions();
+            // A failure keeps the audio for another try. A cancel drops it.
+            if (unrecognized != null)
+            {
+                if (current.State == SessionState.Failed && !shutdownPending && ReferenceEquals(session, current)) KeepRecording(unrecognized);
+                else Array.Clear(unrecognized);
+            }
+            var retryOffered = current.State == SessionState.Failed && keptRecording != null;
+            if (retryOffered) { StatusDetail.Text += " The recording is kept in memory; choose Try again."; stopFailureDetail = StatusDetail.Text; }
+            timer.Stop(); pendingSubmission.Complete(); active.Dispose(); await ReleaseOwnProtectionAsync(); finishing = null; processing = false; RefreshQuickCleanup(); escape.Arm(false); hotkeys?.Recording(false); overlay.Hide(); destinationContext.End(); RefreshSettingsActions();
             if (!shutdownPending && stopFailureDetail != null)
                 NotifyTrayErrorIfHidden(stopFailureTitle ?? "Dictation failed", stopFailureDetail);
+            if (retryOffered && !shutdownPending) OfferRetry(stopFailureTitle ?? "Dictation failed");
             // No text came out of this recording, so an earlier draft goes on waiting.
             if (BringWaitingBack() && current.State == SessionState.Cancelled) DescribeWaiting();
             if (waitsAt != null && !shutdownPending && ReferenceEquals(session, current) && current.State == SessionState.Ready)
@@ -544,11 +581,31 @@ public partial class MainWindow : Window
             }
         }
         catch (OperationCanceledException) { session.Cancel(); Status.Text = "Cancelled"; StatusDetail.Text = "Nothing was inserted."; }
-        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidOperationException or NAudio.MmException or InvalidDataException) { ReportError(ex.Message); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ReportError(ex.Message); }
         finally { processing = false; escape.Arm(false); RefreshSettingsActions(); }
     }
-    /// <summary>For locking, sleep, quitting and unexpected errors. A waiting draft stops waiting too.</summary>
+    private const string LeftDesktopDetail = "The PC was locked, went to sleep or lost its remote session. Your draft is kept for review; nothing was pasted or sent.";
+    private bool AnythingRunning => recorder != null || processing || preparing || insertionTestHolding || preparedInsertionTest ||
+        session?.State is SessionState.Recording or SessionState.Transcribing;
+    /// <summary>For quitting and unexpected errors. A waiting draft stops waiting too.</summary>
     internal void StopEverything() { StopWaiting(recover: true); StopMicTest(); Cancel(); }
+    /// <summary>For locking, sleep and a lost remote session. The words are kept, and nothing is pasted.</summary>
+    internal void LeaveDesktop()
+    {
+        var waited = waitingDraft != null;
+        StopWaiting(recover: true); StopMicTest();
+        if (recorder != null && !processing && session?.State == SessionState.Recording)
+        {
+            leftDesktop = true; operation = StopAsync(retainOnly: true);
+        }
+        else if (finishing != null && ReferenceEquals(finishing, session))
+        {
+            // The words are there or on their way. Only their delivery stops.
+            leftDesktop = true; submitOnComplete = false; pendingSubmission.Begin(false);
+            if (finishing.State == SessionState.Ready) cancellation?.Cancel();
+        }
+        else if (waited || AnythingRunning) Cancel();
+    }
     private void Cancel()
     {
         // While a draft only waits, nothing runs that could be cancelled.
@@ -573,6 +630,8 @@ public partial class MainWindow : Window
         if (windowClosed) return;
         // Nothing is being recorded while a draft waits. The X on another message only closes that message.
         if (waitingDraft is { BringBack: null }) { Dispatcher.BeginInvoke(CloseMessage); return; }
+        // Nor does the X on a message about something else cancel a finished draft.
+        if (!AnythingRunning) { Dispatcher.BeginInvoke(() => { barPreview.Stop(); overlay.Hide(); }); return; }
         var cancelledSession = session; var cancelledSource = cancellation;
         Interlocked.Increment(ref cancellationRequestsPending);
         try { cancelledSource?.Cancel(); }
@@ -585,7 +644,7 @@ public partial class MainWindow : Window
             finally { Interlocked.Decrement(ref cancellationRequestsPending); }
         });
     }
-    public void ReportError(string detail) { Cancel(); Status.Text = "Something needs attention"; StatusDetail.Text = detail; }
+    public void ReportError(string detail) { if (AnythingRunning) Cancel(); Status.Text = "Something needs attention"; StatusDetail.Text = detail; }
     // On a small screen or with large scaling, the default size would reach under the taskbar.
     private void FitToScreen()
     {
@@ -619,7 +678,8 @@ public partial class MainWindow : Window
     private void Clear_Click(object sender, RoutedEventArgs e) { StopWaiting(); Cancel(); ResetLiveReview(); session = null; historySelection = null; Draft.Clear(); Original.Clear(); UpdateDraftButtons(); UpdateDraftStats(); Status.Text = "Ready to dictate"; StatusDetail.Text = "Your draft was cleared. History is still available."; }
     private void NotifyTrayErrorIfHidden(string title, string detail)
     {
-        if (!arguments.Contains("--test-ui") && (!IsVisible || WindowState == WindowState.Minimized))
+        // Also when Sona's window is open behind the one the owner works in.
+        if ((!arguments.Contains("--test-ui") || NotifyErrorsForTests) && (!IsActive || !IsVisible || WindowState == WindowState.Minimized))
             ShowShortcutNotice(title, detail);
     }
     private bool TryReconfirmSameFieldTarget(DictationSession current)
@@ -639,7 +699,7 @@ public partial class MainWindow : Window
         }
         return false;
     }
-    private void ShowShortcutNotice(string status, string detail) { Status.Text = status; StatusDetail.Text = detail; ShortcutStatus.Text = detail; barPreview.Stop(); barPreview.Interval = TimeSpan.FromSeconds(5); overlay.Update(status, detail); overlay.ShowFor(0); barPreview.Start(); }
+    private void ShowShortcutNotice(string status, string detail) { Status.Text = status; StatusDetail.Text = detail; ShortcutStatus.Text = detail; barPreview.Stop(); barPreview.Interval = TimeSpan.FromSeconds(5); overlay.UpdateTranscript("", ""); overlay.Update(status, detail); overlay.ShowFor(0); barPreview.Start(); }
     private void Vocabulary_Click(object sender, RoutedEventArgs e) { if (processing || recorder != null) { VocabularyResult.Text = "Finish or cancel the current dictation before saving."; return; } try { SaveVocabulary(VocabularyRules.Parse(Vocabulary.Text)); VocabularyResult.Text = "Vocabulary saved on this device."; } catch (Exception ex) when (ex is FormatException or IOException) { VocabularyResult.Text = ex.Message; } }
     private void Snippets_Click(object sender, RoutedEventArgs e) { if (processing || recorder != null) { SnippetResult.Text = "Finish or cancel the current dictation before saving."; return; } try { SaveSnippets(SnippetRules.Parse(Snippets.Text)); SnippetResult.Text = "Snippets saved on this device."; } catch (Exception ex) when (ex is FormatException or IOException) { SnippetResult.Text = ex.Message; } }
     private void Preferences_Click(object sender, RoutedEventArgs e)
@@ -664,7 +724,7 @@ public partial class MainWindow : Window
             }
             // Keep active preferences committed: a failed Save must not leak
             // unsaved form values into a later theme-only save or dictation.
-            preferences.Language = next.Language; preferences.Engine = next.Engine; preferences.Style = next.Style; preferences.Device = next.Device;
+            preferences.Language = next.Language; preferences.Engine = next.Engine; preferences.Style = next.Style; preferences.Device = next.Device; preferences.DeviceName = next.DeviceName;
             preferences.SoundEffects = next.SoundEffects; preferences.PasteCompletedDraft = next.PasteCompletedDraft; preferences.EnterToSend = next.EnterToSend; Volatile.Write(ref enterToSendEnabled, next.EnterToSend ? 1 : 0);
             preferences.LiveTranscription = next.LiveTranscription; preferences.AutoInsert = next.AutoInsert; preferences.InsertOnReturn = next.InsertOnReturn; preferences.CopyToClipboard = next.CopyToClipboard; preferences.CopyOnInsertionFailure = next.CopyOnInsertionFailure; preferences.CheckForUpdates = next.CheckForUpdates; preferences.CloseToTray = next.CloseToTray; preferences.Startup = next.Startup;
             preferences.ShortcutMode = next.ShortcutMode; preferences.KeepHistory = next.KeepHistory; preferences.Theme = next.Theme; preferences.RecordingDisplay = next.RecordingDisplay; preferences.ModelIdleMinutes = next.ModelIdleMinutes;
@@ -675,7 +735,7 @@ public partial class MainWindow : Window
             ThemeManager.Apply(preferences.Theme); overlay.SetDisplay(preferences.RecordingDisplay);
             transcriber.UpdateModelIdle(preferences.ModelIdleMinutes); cleanupModel.UpdateIdleMinutes(preferences.CleanupIdleMinutes);
             RefreshModelCards(); modelPreparation = WarmAllSelectedAsync();
-            Volatile.Write(ref shortcutToggleMode, preferences.ShortcutMode == "Toggle" ? 1 : 0); hotkeys?.ResetBaseline();
+            Volatile.Write(ref shortcutToggleMode, preferences.ShortcutMode == "Toggle" ? 1 : 0); ResetShortcut();
             if (!priorKeepHistory && preferences.KeepHistory)
             {
                 try { var saved = HistoryStore.Load(HistoryPath); var combined = historyEntries.Where(x => x.Saved).Concat(HistoryStore.Bounded(historyEntries.Where(x => !x.Saved).Concat(saved).Where(x => !historyEntries.Any(p => p.Saved && p.Id == x.Id)))).ToList(); historyEntries.Clear(); historyEntries.AddRange(combined); }
@@ -688,16 +748,6 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { SettingsResult.Text = ex.Message; }
         finally { RefreshSettingsActions(); }
-    }
-    private sealed record DeviceOption(int Id, string Name) { public override string ToString() => Name; }
-    private void RefreshDevices()
-    {
-        Device.Items.Clear(); Device.Items.Add(new DeviceOption(-1, "System default"));
-        try { foreach (var device in Recorder.Devices()) Device.Items.Add(new DeviceOption(device.Id, device.Name)); }
-        catch (Exception ex) when (ex is NAudio.MmException or InvalidOperationException) { SettingsResult.Text = "Microphone list is unavailable. Windows default remains selected."; }
-        var selected = Device.Items.OfType<DeviceOption>().FirstOrDefault(x => x.Id == preferences.Device);
-        if (selected == null) preferences.Device = -1;
-        Device.SelectedItem = selected ?? Device.Items[0];
     }
     private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshDevices();
     private void PreviewBar_Click(object sender, RoutedEventArgs e) { if (recorder != null || processing || insertionTestHolding) return; barPreview.Stop(); barPreview.Interval = TimeSpan.FromSeconds(5); overlay.UpdateTranscript("", ""); overlay.UpdateTarget("Preview"); overlay.Update("Voice bar preview", "No microphone"); overlay.ShowFor(new WindowInteropHelper(this).Handle); barPreview.Start(); }
@@ -724,6 +774,10 @@ public partial class MainWindow : Window
     }
     private async Task QuitCoreAsync()
     {
+        // Edits of the current draft are saved before anything is torn down.
+        if (recorder == null && !processing) RetainCurrentDraft();
+        // The last chance for a write that failed earlier.
+        if (historyWritePending) SaveHistory();
         shutdownPending = true; IsEnabled = false; StopEverything();
         modelLifetime.Cancel(); modelIdleTimer.Stop();
         try { await DrainForQuitAsync(liveOperation); }
@@ -752,12 +806,6 @@ public partial class MainWindow : Window
         try { await modelStore.RetryCleanupAsync(); await ParakeetAssets.RetryCleanupAsync().WaitAsync(TimeSpan.FromSeconds(7)); await TranscribeAssets.RetryCleanupAsync().WaitAsync(TimeSpan.FromSeconds(7)); }
         catch (IOException) { ShowCleanupFailure("Partial model download needs cleanup", "A model file is still locked. Try Quit again shortly."); return; }
         catch (TimeoutException) { ShowCleanupFailure("Parakeet setup needs cleanup", "Try Quit again after the runtime files finish releasing."); return; }
-        if (agentServer != null)
-        {
-            try { await agentServer.DisposeAsync(); }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException) { /* Quit continues; the pipe closes with the process. */ }
-            agentServer = null;
-        }
         if (protection != null)
         {
             try
@@ -771,6 +819,13 @@ public partial class MainWindow : Window
             catch (Exception ex) when (ex is IOException or OperationCanceledException or TimeoutException or InvalidOperationException or KeyNotFoundException or ObjectDisposedException or System.Text.Json.JsonException)
             { ShowCleanupFailure("Discord restoration needs attention", "Sona could not confirm restoration. Reconnect Discord or pause protection, then try Quit again."); return; }
         }
+        // Only now, so that a Quit that has to be tried again leaves the agent interface working.
+        if (agentServer != null)
+        {
+            try { await agentServer.DisposeAsync(); }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException) { /* Quit continues; the pipe closes with the process. */ }
+            agentServer = null;
+        }
         quitting = true; Close(); Application.Current.Shutdown();
     }
     private void ShowCleanupFailure(string status, string detail) { if (modelLifetime.IsCancellationRequested) { modelLifetime.Dispose(); modelLifetime = new(); } if (!arguments.Contains("--test-ui")) modelIdleTimer.Start(); shutdownPending = false; IsEnabled = true; Status.Text = status; StatusDetail.Text = detail; ShowActivated = false; WindowState = WindowState.Normal; Show(); }
@@ -778,10 +833,39 @@ public partial class MainWindow : Window
     {
         if (quitting) return;
         e.Cancel = true;
-        if (tray != null && preferences.CloseToTray && !arguments.Contains("--test-ui")) { StopMicTest(); if (recorder != null || processing || insertionTestHolding || preparing) Cancel(); else { barPreview.Stop(); overlay.Hide(); } Dispatcher.BeginInvoke(Hide); }
+        if (tray != null && preferences.CloseToTray && !arguments.Contains("--test-ui")) HideToTray();
         else RequestQuit();
     }
-    private void PowerChanged(object sender, PowerModeChangedEventArgs e) => Dispatcher.BeginInvoke(() => { if (e.Mode == PowerModes.Suspend) StopEverything(); hotkeys?.ResetBaseline(); });
-    private void SessionChanged(object sender, SessionSwitchEventArgs e) => Dispatcher.BeginInvoke(() => { if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.RemoteDisconnect or SessionSwitchReason.ConsoleDisconnect) StopEverything(); hotkeys?.ResetBaseline(); });
+    private void HideToTray()
+    {
+        StopMicTest();
+        // A dictation that is being transcribed goes on: the owner has already spoken it.
+        if (finishing == null || !ReferenceEquals(finishing, session))
+        {
+            if (recorder != null || processing || insertionTestHolding || preparing) Cancel();
+            else { barPreview.Stop(); overlay.Hide(); }
+        }
+        Dispatcher.BeginInvoke(Hide);
+    }
+    private void PowerChanged(object sender, PowerModeChangedEventArgs e) => Dispatcher.BeginInvoke(() => OnPowerChange(e.Mode));
+    private void SessionChanged(object sender, SessionSwitchEventArgs e) => Dispatcher.BeginInvoke(() => OnSessionSwitch(e.Reason));
+    internal void OnPowerChange(PowerModes mode)
+    {
+        // Charger and battery reports arrive all the time and change nothing.
+        if (mode == PowerModes.StatusChange) return;
+        if (mode == PowerModes.Suspend) LeaveDesktop();
+        ResetShortcut();
+    }
+    internal void OnSessionSwitch(SessionSwitchReason reason)
+    {
+        if (reason is SessionSwitchReason.SessionLock or SessionSwitchReason.RemoteDisconnect or SessionSwitchReason.ConsoleDisconnect) LeaveDesktop();
+        ResetShortcut();
+    }
+    // Forgetting the keys of a running recording would leave the microphone on with no way to stop it.
+    private void ResetShortcut()
+    {
+        if (recorder != null && !processing && session?.State == SessionState.Recording) return;
+        ShortcutResetForTests?.Invoke(); hotkeys?.ResetBaseline();
+    }
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(nint window, uint attribute, ref int value, int size);
 }

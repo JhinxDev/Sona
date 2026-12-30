@@ -36,7 +36,7 @@ The previous two-minute recording cutoff is five minutes. It emits a final draft
 without automatic clipboard copy, insertion or sending. The recorder bounds its
 last callback rather than discarding an entire buffer. PCM planning covers all
 five minutes in bounded independent requests. Recognition still has a finite
-90-second request deadline; five-minute performance on every backend is not claimed.
+request deadline (90 seconds plus two for every second of audio); five-minute performance on every backend is not claimed.
 
 Enter-to-send can queue a bare Enter during pending transcription or cleanup. The
 keyboard thread stores atomic intent through complete-paste verification; the

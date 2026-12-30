@@ -89,7 +89,8 @@ public sealed partial class Insertion
             return (sameElement && sameWindow ? result : result with { Target = null, Status = TargetCaptureStatus.FocusChanged, Stable = false })
                 with { WindowStable = sameWindow };
         }
-        catch (Exception error) when (error is ElementNotAvailableException or InvalidOperationException or COMException or UnauthorizedAccessException)
+        // Other programs answer these calls, with whatever error they like. None may cost the recording.
+        catch (Exception error) when (error is not OutOfMemoryException)
         { return new(null, TargetCaptureStatus.ProviderUnavailable); }
     }
 
