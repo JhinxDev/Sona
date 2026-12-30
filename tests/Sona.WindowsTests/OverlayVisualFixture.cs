@@ -18,7 +18,7 @@ internal static class OverlayVisualFixture
         Directory.CreateDirectory(output);
         var checks = new List<string>(); var failures = new List<string>(); var captures = new List<object>();
         Exception? failure = null;
-        var foreground = GetForegroundWindow();
+        var foreground = FocusCheck.Current;
         var thread = new Thread(() =>
         {
             ThemeResourceTestApplication? app = null;
@@ -113,7 +113,7 @@ internal static class OverlayVisualFixture
                             }
                             finally { overlay.Close(); }
                         }
-                        Check(GetForegroundWindow() == foreground, "Offscreen WPF layout and captures preserve the user's foreground window");
+                        Check(FocusCheck.Preserved(foreground), "Offscreen WPF layout and captures preserve the user's foreground window");
                     }
                     catch (Exception error) { failure = error; }
                     finally { app.Shutdown(); app.Dispatcher.BeginInvokeShutdown(DispatcherPriority.Send); }
@@ -165,5 +165,4 @@ internal static class OverlayVisualFixture
         for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
             foreach (var child in Descendants(VisualTreeHelper.GetChild(root, index))) yield return child;
     }
-    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
 }

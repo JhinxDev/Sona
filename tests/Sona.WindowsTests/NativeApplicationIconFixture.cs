@@ -12,7 +12,7 @@ internal static class NativeApplicationIconFixture
         output = Path.GetFullPath(output);
         if (Directory.Exists(output)) throw new IOException("Use a fresh native icon evidence directory.");
         Directory.CreateDirectory(output);
-        var foreground = GetForegroundWindow();
+        var foreground = FocusCheck.Current;
         var applications = new List<object>();
         foreach (var name in new[] { "Discord", "ChatGPT", "msedge" })
         foreach (var process in Process.GetProcessesByName(name))
@@ -36,10 +36,9 @@ internal static class NativeApplicationIconFixture
             using (var stream = File.Create(image)) encoder.Save(stream);
             applications.Add(new { Process = name, Name = ActiveApplicationObserver.FriendlyName(name, path), process.Id, Window = window.ToInt64().ToString("X"), Executable = path, bitmap.PixelWidth, bitmap.PixelHeight, VisiblePixels = visible, Image = image });
         }
-        if (GetForegroundWindow() != foreground) throw new IOException("Foreground changed while reading app icon metadata.");
+        if (!FocusCheck.Preserved(foreground)) throw new IOException("Foreground changed while reading app icon metadata.");
         var report = new { CapturedUtc = DateTimeOffset.UtcNow, Evidence = "Actual running application HWND/process/executable icon metadata; no fixture identities", Applications = applications, TestedSonaModuleBuild = typeof(ApplicationIconCache).Assembly.ManifestModule.ModuleVersionId, ReadWindowText = false, GlobalInputSent = false, MicrophoneOpened = false, ForegroundChanged = false, BrowserWebsiteIdentityInferred = false };
         File.WriteAllText(Path.Combine(output, "native-icon-proof.json"), System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
         return report;
     }
-    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
 }

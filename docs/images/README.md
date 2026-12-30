@@ -16,8 +16,8 @@ The Mac pictures come from the real windows on GitHub's Apple silicon Mac:
 - `windows-history.png` SHA-256: `5989956de3fe53650cc7dc91dd5e413dec0d0a803876b46914a9552801384948`
 - `windows-models.png` SHA-256: `769cacfdb949ac79fb7933b44ec103099c288441b978c0f2313c8ea0ae3a6256`
 - `windows-modes.png` SHA-256: `8709f7816afba2e9886f8f06d71de968dfa5acf071997abc379a4c865421233f`
-- `mac-home.png` SHA-256: `pending`
-- `mac-settings.png` SHA-256: `pending`
+- `mac-home.png` SHA-256: `8b36bd47c375f60f3a2fd17777b656e4207f9725da430dd54dc305bba6b26803`
+- `mac-settings.png` SHA-256: `9a1af101d12baee0b94c2537ce50a44409db218162f4bb59bddd74ff34034b05`
 
 ## 0.5.0 welcome and per-app modes captures
 

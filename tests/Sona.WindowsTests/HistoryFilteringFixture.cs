@@ -22,7 +22,7 @@ internal static class HistoryFilteringFixture
         if (retentionOff) HistoryStore.Save(historyPath, [existing]);
         Environment.SetEnvironmentVariable("SONA_DATA", profile);
         var checks = new List<string>(); Exception? failure = null;
-        var foreground = GetForegroundWindow();
+        var foreground = FocusCheck.Current;
         var thread = new Thread(() =>
         {
             var app = new ThemeResourceTestApplication(); app.InitializeComponent(); app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -78,7 +78,7 @@ internal static class HistoryFilteringFixture
                     Choose("Today"); Invoke("ClearHistory_Click", window, new RoutedEventArgs()); Choose("All");
                     Check(((FrameworkElement)window.FindName("HistoryClearConfirmation")).Visibility == Visibility.Collapsed && entries.Count == 7, "Changing the filter cancels a pending destructive confirmation");
                     Capture("history-grouped.png"); window.Width = 740; window.Height = 530; window.UpdateLayout(); Capture("history-compact.png");
-                    Check(((FrameworkElement)window.FindName("HistoryCountPreview")).ActualWidth > 0 && GetForegroundWindow() == foreground, "History remains usable at minimum size without changing the user's foreground window");
+                    Check(((FrameworkElement)window.FindName("HistoryCountPreview")).ActualWidth > 0 && FocusCheck.Preserved(foreground), "History remains usable at minimum size without changing the user's foreground window");
                     Choose("Today");
                     var beforeIds = entries.Select(item => item.Id).ToArray(); var validBytes = File.ReadAllBytes(historyPath);
                     Invoke("ClearHistory_Click", window, new RoutedEventArgs()); File.WriteAllText(historyPath, "not-json");
@@ -87,7 +87,7 @@ internal static class HistoryFilteringFixture
                     File.WriteAllBytes(historyPath, validBytes); Invoke("ClearHistory_Click", window, new RoutedEventArgs());
                     using (var locked = new FileStream(historyPath, FileMode.Open, FileAccess.Read, FileShare.Read)) Invoke("ConfirmHistoryClear_Click", window, new RoutedEventArgs());
                     Check(entries.Select(item => item.Id).SequenceEqual(beforeIds) && File.ReadAllBytes(historyPath).SequenceEqual(validBytes) && draft.Text == "Current editable draft stays exactly here.", "A blocked atomic history write aborts the clear while preserving every record and the current draft");
-                    Check(File.ReadAllBytes(Path.Combine(profile, "saved-drafts.json")).SequenceEqual(savedBytes) && GetForegroundWindow() == foreground, "Failed clears also preserve explicitly saved draft bytes and leave the foreground window unchanged");
+                    Check(File.ReadAllBytes(Path.Combine(profile, "saved-drafts.json")).SequenceEqual(savedBytes) && FocusCheck.Preserved(foreground), "Failed clears also preserve explicitly saved draft bytes and leave the foreground window unchanged");
                     void Capture(string name)
                     {
                         window.UpdateLayout(); var bitmap = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight), 96, 96, PixelFormats.Pbgra32); bitmap.Render(window);
@@ -107,5 +107,4 @@ internal static class HistoryFilteringFixture
         File.WriteAllText(Path.Combine(output, "history-proof.json"), System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
         if (failure != null) throw new IOException("History fixture failed", failure); return report;
     }
-    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
 }
