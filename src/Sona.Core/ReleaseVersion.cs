@@ -7,7 +7,8 @@ public sealed record PublicRelease(Version Version, Uri Url, bool Preview = fals
 
 public static class ReleaseVersion
 {
-    public const int MaximumBytes = 64 * 1024;
+    // Each release carries its notes and asset records, several kilobytes apiece.
+    public const int MaximumBytes = 2 * 1024 * 1024;
     public static PublicRelease Parse(ReadOnlyMemory<byte> json)
     {
         if (json.Length > MaximumBytes) throw new FormatException("Release response is too large.");

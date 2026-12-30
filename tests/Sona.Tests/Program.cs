@@ -304,6 +304,15 @@ Check(genuinelyHeld.Tick(230).Action == HoldAction.None, "SyncReleasedKeys prese
 PersonalizationChecks.Run(Check);
 ProfessionalChecks.Run(Check);
 ReleaseVersionChecks.Run(Check);
+TextRuleFileChecks.Run(Check);
+await DownloadChecks.RunAsync(Check);
+Check(!new Preferences().Vocabulary.Any(v => v.Spoken == "next cloud"), "A new profile does not rewrite the ordinary words next cloud");
+var keptVocabulary = Path.Combine(Path.GetTempPath(), "sona-kept-vocabulary-" + Guid.NewGuid() + ".json");
+File.WriteAllText(keptVocabulary, "{\"Vocabulary\":[{\"Spoken\":\"next cloud\",\"Written\":\"Nextcloud\"}]}");
+Check(Preferences.Load(keptVocabulary).Vocabulary.Single() == new Replacement("next cloud", "Nextcloud"), "An existing profile keeps its saved next cloud rule"); File.Delete(keptVocabulary);
+var modelRanForFillers = false;
+var fillerOnly = await CleanupProcessor.RunAsync("Um, uh.", cleanupPrefs, "Codex", (prompt, ct) => { modelRanForFillers = true; return Task.FromResult("."); }, CancellationToken.None);
+Check(fillerOnly.Text == "" && !fillerOnly.Applied && !modelRanForFillers, "An utterance of fillers stays empty without asking the cleanup model");
 Console.WriteLine($"{count} checks passed.");
 
 sealed class FakeVoice : IVoiceProtectionTransport

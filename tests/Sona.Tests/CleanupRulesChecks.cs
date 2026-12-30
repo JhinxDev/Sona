@@ -57,5 +57,30 @@ internal static class CleanupRulesChecks
         var questionGuard = CleanupRules.Prepare("What is 2 plus 2?", aiPromptPrefs, "Antigravity", modelId: "qwen3.5-4b")!;
         Check(questionGuard.TryRestore("What is [TERM_0] + [TERM_1]?", out _) && !questionGuard.TryRestore("The answer is 4.", out _),
               "Dictated question keeps its placeholders instead of accepting a fabricated answer");
+
+        foreach (var ordinary in new[] { "I like the 5 samples.", "Basically send 5 files.", "It is literally 5 minutes.", "I actually have 5.", "I actually do not have 5.",
+            "En fait il reste 5 places.", "On a finalement 5 places.", "It is rather close to 5.", "C'est plut\u00f4t 5 places.", "Um send 5 files.", "Euh envoie 5 fichiers.", "Corrige les 5 fichiers." })
+        {
+            var kept = CleanupRules.Prepare(ordinary, settings, "Editor")!;
+            var masked = kept.Prompt.Split("\ntext: ", 2)[1].Split("\nout:\n", 2)[0];
+            Check(!CleanupPolicy.HasCorrectionCue(ordinary) && kept.TryRestore(masked, out _) && !kept.TryRestore(masked.Replace("[TERM_0]", ""), out _),
+                "An ordinary word does not switch off the lost-number check: " + ordinary);
+        }
+        foreach (var repair in new[] { "Send 5, no 6.", "Send 5, sorry 6.", "Send 5 or rather 6.", "Send 5. Correction: 6.", "Envoie 5, ou plut\u00f4t 6.", "Send 5, wait, no, 6.", "Envoie 5, je veux dire 6." })
+            Check(CleanupPolicy.HasCorrectionCue(repair), "An explicit self-repair still allows a number to be replaced: " + repair);
+        Check(CleanupPolicy.HasCorrectionCue("Correction: 6.") && CleanupPolicy.HasCorrectionCue("Send 5, correction: 6."), "A correction that opens a sentence or follows a comma counts");
+        foreach (var named in new[] { "One correction: the kickoff is on the 12th.", "The auto-correction: it fails 5 times.", "Il y a une correction : la r\u00e9union est le 12." })
+            Check(!CleanupPolicy.HasCorrectionCue(named), "A correction being talked about keeps the lost-number check: " + named);
+        Check(!CleanupPolicy.SkipModel("I like the file.", new Preferences { CleanupMode = "Auto" }), "Auto still sends ordinary filler words to the model");
+        foreach (var (negative, positive) in new[] { ("didn't", "did"), ("isn't", "is"), ("aren\u2019t", "are"), ("wasn't", "was"), ("weren't", "were"), ("wouldn't", "would"),
+            ("couldn\u2019t", "could"), ("hasn't", "has"), ("haven't", "have"), ("hadn't", "had"), ("mustn't", "must") })
+        {
+            var contraction = CleanupRules.Prepare("They " + negative + " finished.", settings, "Editor")!;
+            Check(contraction.TryRestore("They " + negative + " finished.", out _) && !contraction.TryRestore("They " + positive + " finished.", out _), "Cleanup cannot lose " + negative);
+        }
+        var none = CleanupRules.Prepare("Il n'y a aucun risque.", settings, "Editor")!;
+        Check(!none.TryRestore("Il y a un risque.", out _), "Cleanup cannot lose aucun");
+        var contracted = CleanupRules.Prepare("I don't know don.", new Preferences { Terms = ["don"] }, "Editor")!;
+        Check(contracted.Prompt.Contains("text: I don't know [TERM_0].", StringComparison.Ordinal), "A short protected term does not split a contraction");
     }
 }

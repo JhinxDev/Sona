@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows.Input;
 
 namespace Sona.App;
@@ -18,7 +17,7 @@ public partial class MainWindow
         if (e.Parameter is not "repository") return;
         // Open the fixed repository URL without account or token access.
         if (arguments.Contains("--test-ui")) { LastRepositoryLinkForTests = RepositoryLinks.Repository; return; }
-        try { Process.Start(new ProcessStartInfo(RepositoryLinks.Repository.AbsoluteUri) { UseShellExecute = true }); }
+        try { Windows.ShellOpen.Open(RepositoryLinks.Repository.AbsoluteUri); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         { StatusDetail.Text = "Could not open GitHub. Visit https://github.com/JhinxDev/Sona in your browser."; }
     }

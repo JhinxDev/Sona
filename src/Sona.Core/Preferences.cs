@@ -50,7 +50,7 @@ public sealed class Preferences
     public string ProtectionShortcut { get; set; } = "ctrl+shift+h";
     public List<string> WatchedApps { get; set; } = ["ChatGPT.exe", "OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0", "OpenAI.Codex_2p2nqsd0c76g0"];
     public List<string> Terms { get; set; } = [];
-    public List<Replacement> Vocabulary { get; set; } = [new("codex", "Codex"), new("jhinx", "Jhinx"), new("github", "GitHub"), new("next cloud", "Nextcloud"), new("power shell", "PowerShell")];
+    public List<Replacement> Vocabulary { get; set; } = [new("codex", "Codex"), new("jhinx", "Jhinx"), new("github", "GitHub"), new("power shell", "PowerShell")];
     public List<Snippet> Snippets { get; set; } = [new("review my changes", "Review the current changes for correctness, accessibility, and regressions. Preserve unrelated work.")];
     // Native-only professional settings. The CLI/MCP settings view deliberately keeps
     // its existing bounded surface; these are managed in the Sona UI.

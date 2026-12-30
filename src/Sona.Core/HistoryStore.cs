@@ -9,6 +9,9 @@ public sealed record HistoryItem(Guid Id, DateTimeOffset CreatedAt, string Origi
     [JsonIgnore] public string Preview => Draft.Length > 240 ? Draft[..240] + "…" : Draft;
 }
 
+/// <summary>The saved file itself is broken or cannot be trusted, unlike a write that failed once.</summary>
+public sealed class HistoryUnreadableException(string message, Exception? cause = null) : IOException(message, cause);
+
 public static class HistoryStore
 {
     public const int Capacity = 200;
@@ -29,7 +32,7 @@ public static class HistoryStore
     public static List<HistoryItem> Load(string path)
     {
         if (!File.Exists(path)) return [];
-        if (new FileInfo(path).Length > MaximumFileBytes) throw new IOException("The saved history is too large. The existing file was preserved.");
+        if (new FileInfo(path).Length > MaximumFileBytes) throw new HistoryUnreadableException("The saved history is too large. The existing file was preserved.");
         var entries = JsonSerializer.Deserialize<List<HistoryItem>>(File.ReadAllText(path)) ?? throw new JsonException("Saved drafts must be a list.");
         if (entries.Any(item => !Valid(item))) throw new JsonException("Saved drafts contain an invalid record. The existing file was preserved.");
         return Bounded(entries);
@@ -46,7 +49,7 @@ public static class HistoryStore
         {
             try { _ = Load(path); }
             catch (Exception ex) when (ex is JsonException or System.Security.SecurityException)
-            { throw new IOException("Saved drafts could not be verified. The existing file was preserved.", ex); }
+            { throw new HistoryUnreadableException("Saved drafts could not be verified. The existing file was preserved.", ex); }
         });
     }
 }

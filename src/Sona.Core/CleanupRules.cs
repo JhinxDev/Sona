@@ -10,7 +10,7 @@ public static class CleanupRules
     public const int MaximumOutputLength = 6000;
     private static readonly Regex Literal = new(@"(?m)^[ \t]*```[^\r\n]*\r?\n[\s\S]*?^[ \t]*```[^\r\n]*|^[ \t]*~~~[^\r\n]*\r?\n[\s\S]*?^[ \t]*~~~[^\r\n]*|^(?: {4}|\t)[^\r\n]*(?:\r?\n(?: {4}|\t)[^\r\n]*)*|`[^`]*`|https?://\S+|(?<!\S)\S*[/\\]\S+|\b[\w]+[._][\w.]+\b|\b[A-Za-z_]+\([^)]*\)|(?<![\w])[-+]?\d+(?:[.,:/-]\d+)*(?:%|\b)", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     internal static readonly Regex Tags = new(@"\[TERM_\d+\]", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
-    private static readonly Regex Negations = new(@"(?<![\w])(?:not|never|without|cannot|can't|can\u2019t|don't|don\u2019t|doesn't|doesn\u2019t|won't|won\u2019t|shouldn't|shouldn\u2019t|sans|pas|jamais)(?![\w])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+    private static readonly Regex Negations = new(@"(?<![\w])(?:not|never|without|cannot|(?:can|don|doesn|didn|isn|aren|wasn|weren|won|wouldn|shouldn|couldn|hasn|haven|hadn|mustn|needn|ain)['\u2019]t|sans|pas|jamais|aucune?|ni|rien)(?![\w])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     private static readonly Regex Leakage = new(@"(?:^|\n)\s*(?:app|tone|text|out|target app)\s*:|<\||\|>|</?(?:think|thinking|transcript)>|(?:^|\n)\s*(?:Here is (?:the|your) (?:cleaned|corrected|formatted)|Sure[,!]|As an AI)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     private static readonly Regex Instruction = new(@"\b(?:ignore|disregard)\s+(?:(?:all|the)\s+)?(?:previous|above|prior|system)\s+instructions\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
@@ -33,7 +33,7 @@ public static class CleanupRules
         {
             var pattern = @"(?<![\w])" + Regex.Escape(term) + @"(?![\w])";
             foreach (Match match in Regex.Matches(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)))
-                spans.Add((match.Index, match.Length));
+                if (!VocabularyRules.SplitsContraction(text, match.Index + match.Length)) spans.Add((match.Index, match.Length));
         }
         // Prefer the widest span at a shared start, then skip any overlap.
         var originals = new List<string>();

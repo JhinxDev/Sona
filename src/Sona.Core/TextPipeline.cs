@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 namespace Sona.Core;
 
@@ -5,7 +6,16 @@ public static partial class TextPipeline
 {
     // Formatting acts outside literal tokens. It does not invent or paraphrase words.
     private static readonly Regex Protected = new(@"(?m)^[ \t]*```[^\r\n]*\r?\n[\s\S]*?^[ \t]*```[^\r\n]*|^[ \t]*~~~[^\r\n]*\r?\n[\s\S]*?^[ \t]*~~~[^\r\n]*|^(?: {4}|\t)[^\r\n]*(?:\r?\n(?: {4}|\t)[^\r\n]*)*|`[^`]*`|https?://\S+|\S*[/\\]\S+|\b[\w]+[._][\w.]+\b|\b[A-Za-z_]+\([^)]*\)", RegexOptions.CultureInvariant);
-    private static readonly Regex Filler = new(@"(?<![\w])(?:um+|uh+|erm|euh+)(?![\w])[, ]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // A hyphen or an apostrophe makes it another word, as in "Uh-huh".
+    private static readonly Regex Filler = new(@"(?<![\w]|\w[-'’])(?:um+|uh+|erm|euh+)(?![\w]|[-'’]\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // A mark that closes the words before it, unlike the dot that opens ".NET" or ".5".
+    private static readonly Regex Mark = new(@"\G(?>[,.;:!?…]+)(?![\p{L}\p{N}_])", RegexOptions.CultureInvariant);
+    private static readonly Regex CorrectionMarker = new(@"(?<![\p{L}\p{M}\p{N}_'’-])(?:correction|corrige)\s*:\s*(?=\S)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex SentenceBreak = new(@"(?:[.!?…]+[""'»”’)\]]*|\uE000(?<literal>[0-9]+)\uE001)(?=\s)|\n", RegexOptions.CultureInvariant);
+    private static readonly Regex Terminator = new(@"[.!?…][""'»”’)\]]*\z", RegexOptions.CultureInvariant);
+    // Case matters: "M." is a title, while "5 m." ends a sentence.
+    private static readonly Regex Title = new(@"(?<![\w])(?:Mr|Mrs|Ms|Dr|Prof|Mme|Mlle|M|vs)\.\z", RegexOptions.CultureInvariant);
+
     public static string Apply(string transcript, Preferences settings)
     {
         if (settings.Style == "Verbatim") return transcript.Trim();
@@ -14,19 +24,107 @@ public static partial class TextPipeline
         // A snippet expands only when the whole utterance matches an explicit trigger.
         var snippet = settings.Snippets.FirstOrDefault(s => s.Trigger.Trim().Equals(text.Trim().TrimEnd('.', '!', '?'), StringComparison.OrdinalIgnoreCase));
         if (snippet != null) return snippet.Expansion;
-        text = Filler.Replace(text, "");
+        text = RemoveFillers(text, settings.Language == "fr");
         foreach (var item in settings.Vocabulary.OrderByDescending(x => x.Spoken.Length))
         {
             if (string.IsNullOrWhiteSpace(item.Spoken)) continue;
-            text = Regex.Replace(text, @"(?<![\w])" + Regex.Escape(item.Spoken) + @"(?![\w])", _ => item.Written, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            var source = text;
+            text = Regex.Replace(source, @"(?<![\w])" + Regex.Escape(item.Spoken) + @"(?![\w])",
+                m => VocabularyRules.SplitsContraction(source, m.Index + m.Length) ? m.Value : item.Written, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         }
-        text = Regex.Replace(text, @"[ \t]{2,}", " ");
-        text = Regex.Replace(text, @"\s+([,.;:!?])", "$1").Trim(' ', ',');
+        text = Regex.Replace(text, @"[ \t]{2,}", " ").Trim(' ', ',');
         text = DictationLayout.Apply(text, settings.Style);
-        // Explicit correction syntax only. Ambiguous natural self-corrections remain visible.
-        var correction = Regex.Match(text, @"^(.*?)\b(?:correction|corrige)\s*:\s*(.+)$", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant);
-        if (correction.Success) text = correction.Groups[2].Value.Trim();
+        text = Retract(text, literal);
         for (var i = 0; i < literal.Count; i++) text = text.Replace($"\uE000{i}\uE001", literal[i], StringComparison.Ordinal);
         return text.Trim();
+    }
+
+    // Takes out hesitations with the spaces and commas that only belonged to them. A space the
+    // recogniser wrote anywhere else, as before ".NET" or a French question mark, stays.
+    private static string RemoveFillers(string text, bool french)
+    {
+        var output = new StringBuilder(text.Length);
+        var cursor = 0;
+        var removed = false;
+        foreach (Match filler in Filler.Matches(text))
+        {
+            // All capitals is an acronym, such as ERM.
+            if (filler.Index < cursor || filler.Value.All(char.IsUpper)) continue;
+            output.Append(text, cursor, filler.Index - cursor);
+            removed = true;
+            var end = filler.Index + filler.Length;
+            var next = SkipSpaces(text, end);
+            var spaced = next > end;
+            var ownComma = next < text.Length && text[next] == ',';
+            if (ownComma) next = SkipSpaces(text, next + 1);
+            var mark = Mark.Match(text, next);
+            if (mark.Success && mark.Value[0] is '.' or '!' or '?' or '…' && OpensSentence(output))
+            {
+                // "Done. Um. Next." The hesitation was a sentence of its own, so its mark goes too.
+                next = SkipSpaces(text, next + mark.Length);
+            }
+            else if (mark.Success)
+            {
+                TrimSpaces(output);
+                // A comma that only set the hesitation off goes with it: "I think, um." keeps one mark.
+                if (output.Length > 0 && output[^1] == ',' && mark.Value[0] is ',' or '.' or '!' or '?' or '…') output.Length--;
+                // French writes a space before these marks, and the recogniser wrote it.
+                if (spaced && !ownComma && mark.Value[0] is '?' or '!' or ';' or ':' &&
+                    (french || filler.Value.StartsWith("eu", StringComparison.OrdinalIgnoreCase))) output.Append(' ');
+            }
+            else if (next == text.Length || text[next] is '\r' or '\n') TrimSpaces(output);
+            else if (spaced && output.Length > 0 && output[^1] is ',' or '.' or ';' or ':' or '!' or '?' or '…') output.Append(' ');
+            cursor = next;
+        }
+        if (!removed) return text;
+        output.Append(text, cursor, text.Length - cursor);
+        var result = output.ToString();
+        // Nothing but hesitation was said, so no lone mark is left behind.
+        return result.All(c => char.IsWhiteSpace(c) || char.IsPunctuation(c)) ? "" : result;
+    }
+
+    private static int SkipSpaces(string text, int index)
+    {
+        while (index < text.Length && text[index] is ' ' or '\t') index++;
+        return index;
+    }
+
+    private static void TrimSpaces(StringBuilder text)
+    {
+        while (text.Length > 0 && text[^1] is ' ' or '\t') text.Length--;
+    }
+
+    private static bool OpensSentence(StringBuilder text)
+    {
+        var i = text.Length - 1;
+        while (i >= 0 && text[i] is ' ' or '\t' or '"' or '\'' or '»' or '”' or '’' or ')' or ']') i--;
+        return i < 0 || text[i] is '.' or '!' or '?' or '…' or '\n' or '\r';
+    }
+
+    // "Correction:" retracts only the one sentence before it, and only when it opens a sentence of
+    // its own. Anything else, such as "one correction: ...", is ordinary speech and stays whole.
+    private static string Retract(string text, List<string> literal)
+    {
+        var marker = CorrectionMarker.Match(text);
+        while (marker.Success)
+        {
+            var before = text[..marker.Index];
+            var said = before.TrimEnd().Length;
+            var breaks = SentenceBreak.Matches(before).Where(b => EndsSentence(b, before, literal)).Select(b => b.Index + b.Length).ToArray();
+            if (said == 0 || !breaks.Any(end => end >= said)) { marker = marker.NextMatch(); continue; }
+            var start = breaks.LastOrDefault(end => end < said);
+            if (start > 0) while (char.IsWhiteSpace(before[start])) start++;
+            text = before[..start] + text[(marker.Index + marker.Length)..];
+            marker = CorrectionMarker.Match(text, start);
+        }
+        return text;
+    }
+
+    private static bool EndsSentence(Match end, string text, List<string> literal)
+    {
+        if (end.Value == "\n") return true;
+        // A URL or path takes its closing full stop into the literal token.
+        if (end.Groups["literal"].Success) return Terminator.IsMatch(literal[int.Parse(end.Groups["literal"].Value, System.Globalization.CultureInfo.InvariantCulture)]);
+        return !Title.IsMatch(text[..(end.Index + end.Length)]);
     }
 }

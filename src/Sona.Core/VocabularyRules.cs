@@ -17,4 +17,15 @@ public sealed record VocabularyRules(List<string> Terms, List<Replacement> Repla
         }
         return new(terms, replacements);
     }
+
+    // "don" must not rewrite "don't", nor "it" the start of "it's". A longer word keeps its
+    // possessive, so "jhinx's" is still corrected.
+    internal static bool SplitsContraction(string text, int end)
+    {
+        if (end + 1 >= text.Length || text[end] is not ('\'' or '’') || !char.IsLetter(text[end + 1])) return false;
+        if (text[end + 1] is 't' or 'T' && (end + 2 == text.Length || !char.IsLetterOrDigit(text[end + 2]))) return true;
+        var start = end;
+        while (start > 0 && char.IsLetterOrDigit(text[start - 1])) start--;
+        return end - start is 1 or 2;
+    }
 }

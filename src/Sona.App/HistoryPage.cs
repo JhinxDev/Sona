@@ -16,6 +16,7 @@ public partial class MainWindow
     private Guid? historySelection;
     private bool historyStorageFailed;
     private bool savedDraftStorageFailed;
+    private bool historyWritePending;
     private Guid[]? pendingHistoryClear;
     private bool historyRefreshing;
     private bool suppressCurrentDraftHistory;
@@ -75,11 +76,16 @@ public partial class MainWindow
         {
             if (arguments.Contains("--test-ui")) HistorySaveForTests?.Invoke();
             HistoryStore.Save(HistoryPath, historyEntries.Where(x => !x.Saved));
+            if (historyWritePending) HistoryResult.Text = "History is saved again.";
+            historyWritePending = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            historyStorageFailed = true;
-            HistoryResult.Text = "History is still available in this session. " + ex.Message;
+            // Only a file that cannot be read or is broken stops saving. After a failed write, such as
+            // a briefly locked file or a full disk, the records are written again at the next change.
+            historyStorageFailed = ex is HistoryUnreadableException;
+            historyWritePending = !historyStorageFailed;
+            HistoryResult.Text = (historyStorageFailed ? "History is still available in this session. " : "History could not be saved and is tried again at the next change. ") + ex.Message;
         }
     }
     private void SaveEditedDrafts()
@@ -88,8 +94,10 @@ public partial class MainWindow
         try { HistoryStore.Save(SavedDraftPath, historyEntries.Where(x => x.Saved)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            savedDraftStorageFailed = true;
-            DraftReviewResult.Text = "Saved draft storage failed. Your current draft is still here; the saved file was preserved.";
+            savedDraftStorageFailed = ex is HistoryUnreadableException;
+            DraftReviewResult.Text = savedDraftStorageFailed
+                ? "Saved draft storage failed. Your current draft is still here; the saved file was preserved."
+                : "The saved draft could not be written and is tried again at the next change. Your current draft is still here.";
         }
     }
     private void MarkHistoryInserted(bool persist = true)
@@ -342,6 +350,9 @@ public partial class MainWindow
                 if (stored.Any(item => item.Saved && ids.Contains(item.Id)))
                 { ResetHistoryClear(); HistoryResult.Text = "A record was saved after the preview. Nothing was cleared; preview again."; return; }
                 HistoryStore.Save(HistoryPath, stored.Where(item => item.Saved || !ids.Contains(item.Id)));
+                // A session that could not read this file never loaded it. Take its records in before
+                // saving resumes, or the next save would drop them.
+                if (historyStorageFailed) historyEntries.AddRange(stored.Where(item => !item.Saved && !ids.Contains(item.Id) && !historyEntries.Any(loaded => loaded.Id == item.Id)).ToList());
             }
             else if (preferences.KeepHistory)
                 HistoryStore.Save(HistoryPath, historyEntries.Where(item => !item.Saved && !ids.Contains(item.Id)));

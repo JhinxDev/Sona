@@ -39,6 +39,27 @@ internal static class HistoryPreservationChecks
             var updated = draft with { Draft = "An intentional synthetic correction" };
             HistoryStore.Save(path, [updated]);
             check(HistoryStore.Load(path).Single() == updated, "An intact history file still accepts an intentional update");
+            using (var held = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Exception? failure = null;
+                try { HistoryStore.Save(path, [draft]); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failure = ex; }
+                check(failure != null && failure is not HistoryUnreadableException, "A briefly locked history file is a failed write, not a broken file");
+            }
+            using (var reading = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Exception? failure = null;
+                try { HistoryStore.Save(path, [draft]); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failure = ex; }
+                check(failure != null && failure is not HistoryUnreadableException, "A refused replacement is a failed write, not a broken file");
+            }
+            HistoryStore.Save(path, [draft]);
+            check(HistoryStore.Load(path).Single() == draft, "The same records save once the lock is released");
+            var whole = File.ReadAllBytes(path);
+            File.WriteAllText(path, "{broken");
+            var broken = false;
+            try { HistoryStore.Save(path, [draft]); } catch (HistoryUnreadableException) { broken = true; }
+            check(broken, "A broken history file is reported as one, so saving can stop");
+            File.WriteAllBytes(path, whole);
+            HistoryStore.Save(path, [updated]);
             var longDraft = draft with { Original = new string('a', 24000), Draft = new string('b', 24100), Generated = new string('c', 24100) };
             HistoryStore.Save(path, [longDraft]);
             check(HistoryStore.Load(path).SequenceEqual([longDraft]), "History reloads the full long recognition result and formatted draft");
