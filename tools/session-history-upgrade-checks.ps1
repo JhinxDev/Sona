@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$PackageDirectory,[Parameter(Mandatory)][string]$OutputRoot,[switch]$ClosedToTray,[switch]$WithoutTransfer,[ValidateSet('None','AfterStage','HistoryChanged','QuitInFlight','DictationWhileSaving','DictationInNewVersion')][string]$FailurePoint='None')
+param([Parameter(Mandatory)][string]$PackageDirectory,[string]$NextPackageDirectory=$PackageDirectory,[Parameter(Mandatory)][string]$OutputRoot,[switch]$ClosedToTray,[switch]$WithoutTransfer,[ValidateSet('None','AfterStage','HistoryChanged','QuitInFlight','DictationWhileSaving','DictationInNewVersion')][string]$FailurePoint='None')
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName System.Security
@@ -107,13 +107,15 @@ try{
     $taskReceipt=Get-Content -LiteralPath (Join-Path $PackageDirectory 'package.json') -Raw|ConvertFrom-Json
     foreach($taskLabel in @('a','b')){
         $taskPackage=Join-Path $OutputRoot ('package-'+$taskLabel);New-Item -ItemType Directory -Path $taskPackage|Out-Null
-        Copy-Item -Path (Join-Path $PackageDirectory '*') -Destination $taskPackage -Recurse
-        $taskFiles=$taskReceipt.Files
+        $taskFrom=if($taskLabel -eq 'a'){$PackageDirectory}else{$NextPackageDirectory}
+        $taskFromReceipt=Get-Content -LiteralPath (Join-Path $taskFrom 'package.json') -Raw|ConvertFrom-Json
+        Copy-Item -Path (Join-Path $taskFrom '*') -Destination $taskPackage -Recurse
+        $taskFiles=$taskFromReceipt.Files
         if($taskLabel -eq 'b' -and $FailurePoint -eq 'DictationInNewVersion'){
             AddDictatingAgent $taskPackage AtStart
             $taskFiles=@($taskFiles|Where-Object Path -ne 'sona-agent.exe')+@('sona-agent.exe','sona-agent-real.exe','dictation.txt'|ForEach-Object{@{Path=$_;SHA256=(Get-FileHash -LiteralPath (Join-Path $taskPackage $_)).Hash.ToLowerInvariant()}})
         }
-        @{Version=$taskReceipt.Version;SourceHead=($taskLabel*40);Files=$taskFiles;SyntheticReceipt=$true}|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $taskPackage 'package.json')
+        @{Version=$taskFromReceipt.Version;SourceHead=($taskLabel*40);Files=$taskFiles;SyntheticReceipt=$true}|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $taskPackage 'package.json')
     }
     & (Join-Path $PSScriptRoot 'install.ps1') -PackageDirectory (Join-Path $OutputRoot 'package-a') -RehearsalRoot $OutputRoot|Out-Null
     $taskOldPath=Join-Path $OutputRoot ('Programs\Sona\'+$taskReceipt.Version+'-aaaaaaaa\Sona.exe')
