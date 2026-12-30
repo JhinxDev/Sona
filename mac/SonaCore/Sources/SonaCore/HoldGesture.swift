@@ -124,6 +124,13 @@ public struct HoldGesture: Sendable {
         return .begin(handsFree: false)
     }
 
+    /// Tells the gesture about a hands-free recording that began without the key, such as with a
+    /// Record button. The next press then finishes it.
+    public mutating func latch() {
+        phase = .latched
+        tapReleased = nil
+    }
+
     /// Forgets everything, for a lost release, sleep or a changed shortcut. A caller that was
     /// recording (`isRecording`) must stop the recorder itself.
     public mutating func reset() {

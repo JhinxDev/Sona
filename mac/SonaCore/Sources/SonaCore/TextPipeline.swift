@@ -24,9 +24,9 @@ public enum TextPipeline {
             literals.append(source.substring(with: match.range))
             return placeholder(literals.count - 1)
         }
-        if let expansion = snippet(for: text, in: preferences.snippets) { return expansion }
+        if let expansion = snippet(for: transcript, in: preferences.snippets) { return expansion }
         text = removeFillers(text, french: preferences.language == "fr")
-        text = applyVocabulary(preferences.vocabulary, to: text)
+        text = applyVocabulary(preferences.vocabulary, to: text, literals: &literals)
         text = repeatedSpace.replacing(text, with: " ").trimmingScalars { $0 == " " || $0 == "," }
         text = DictationLayout.apply(text, style: preferences.style)
         text = retract(text, literals: literals)
@@ -38,7 +38,8 @@ public enum TextPipeline {
 
     private static func placeholder(_ index: Int) -> String { "\u{E000}\(index)\u{E001}" }
 
-    /// A snippet expands only when the whole utterance matches an explicit trigger.
+    /// A snippet expands only when the whole utterance matches an explicit trigger, which may hold a
+    /// literal such as "node.js".
     private static func snippet(for text: String, in snippets: [Snippet]) -> String? {
         let spoken = text.dotNetTrimmed
             .trimmingScalars(leading: false) { $0 == "." || $0 == "!" || $0 == "?" }
@@ -117,7 +118,9 @@ public enum TextPipeline {
         return last.isOne(of: ".!?…\n\r")
     }
 
-    private static func applyVocabulary(_ vocabulary: [Replacement], to text: String) -> String {
+    private static func applyVocabulary(
+        _ vocabulary: [Replacement], to text: String, literals: inout [String]
+    ) -> String {
         // Longest phrase first; phrases of equal length keep the order of the list.
         let ordered = vocabulary.enumerated().sorted { first, second in
             let (a, b) = (first.element.spoken.utf16.count, second.element.spoken.utf16.count)
@@ -125,6 +128,11 @@ public enum TextPipeline {
         }
         var result = text
         for (_, item) in ordered where !item.spoken.isDotNetBlank {
+            // A literal stays as it was said, unless the vocabulary names exactly that literal.
+            let spoken = item.spoken.dotNetTrimmed.ordinalIgnoreCaseKey
+            for index in literals.indices where literals[index].ordinalIgnoreCaseKey == spoken {
+                literals[index] = item.written
+            }
             guard let pattern = PhraseCache.shared.pattern(for: item.spoken) else { continue }
             let units = Array(result.utf16)
             result = pattern.replacing(result) { match, source in

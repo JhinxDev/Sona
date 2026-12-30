@@ -43,6 +43,9 @@ targets:
       - path: ../licenses/whisper.cpp.txt
         buildPhase: resources
         group: Licenses
+      - path: ../licenses/Whisper.txt
+        buildPhase: resources
+        group: Licenses
     dependencies:
       - package: SonaCore
       - package: SonaSpeech

@@ -227,6 +227,7 @@ final class AppModel {
         settle?.cancel()
         phase = .starting
         hotkeys.setRecording(true)
+        if handsFree { hotkeys.latch() }
         let canInspect = permissions.control == .granted
         targetTask = Task { await TargetReader.capture(canInspect: canInspect) }
         startTask = Task {

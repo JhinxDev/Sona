@@ -53,6 +53,13 @@ final class HotkeyCenter {
         setRecording(false)
     }
 
+    /// A hands-free recording is running, however it began: the next press finishes it.
+    func latch() {
+        deadline?.cancel()
+        deadline = nil
+        gesture.latch()
+    }
+
     /// Escape belongs to Sona only while it records.
     func setRecording(_ recording: Bool) {
         if recording, escape == nil {
@@ -83,7 +90,7 @@ final class HotkeyCenter {
         case .up: gesture.keyUp(at: now)
         case .other: gesture.otherKeyDown(at: now)
         case .escape:
-            // Also for recordings that began with the Record button, which the gesture knows nothing about.
+            // Whatever the gesture is doing, Escape ends the recording. AppModel ignores it otherwise.
             .cancel
         }
         send(action)

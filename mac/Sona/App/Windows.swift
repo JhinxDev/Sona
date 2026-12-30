@@ -50,6 +50,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
 final class OverlayPanel {
     private let model: AppModel
     private let panel: NSPanel
+    private var hiding: Task<Void, Never>?
 
     init(model: AppModel) {
         self.model = model
@@ -64,7 +65,7 @@ final class OverlayPanel {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.hidesOnDeactivate = false
         panel.isMovable = false
-        panel.contentView = NSHostingView(rootView: OverlayView(model: model))
+        panel.contentView = FirstClickView(rootView: OverlayView(model: model))
         follow()
     }
 
@@ -73,8 +74,13 @@ final class OverlayPanel {
         let phase = withObservationTracking { model.phase } onChange: { [weak self] in
             Task { @MainActor in self?.follow() }
         }
+        hiding?.cancel()
         if phase == .idle {
-            panel.orderOut(nil)
+            // The pill fades out first.
+            hiding = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(250))
+                if !Task.isCancelled { self?.panel.orderOut(nil) }
+            }
         } else {
             place()
             panel.orderFrontRegardless()
@@ -88,6 +94,11 @@ final class OverlayPanel {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
         let area = screen.visibleFrame
         panel.setFrameOrigin(NSPoint(x: area.midX - panel.frame.width / 2, y: area.minY + 12))
+    }
+
+    /// Another app is always in front, so the very first click has to count.
+    private final class FirstClickView: NSHostingView<OverlayView> {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     }
 
     private final class NonActivatingPanel: NSPanel {

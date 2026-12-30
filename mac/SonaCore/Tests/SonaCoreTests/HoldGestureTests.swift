@@ -59,6 +59,17 @@ private let nothing = HoldGesture.Action.none
         #expect(gesture.keyUp(at: 4200) == nothing)
     }
 
+    @Test(arguments: [ShortcutMode.hold, .toggle])
+    func onePressFinishesARecordingThatBeganWithAButton(mode: ShortcutMode) {
+        var gesture = HoldGesture(mode: mode)
+        gesture.latch()
+        #expect(gesture.isRecording)
+        #expect(gesture.otherKeyDown(at: 500) == nothing)
+        #expect(gesture.keyDown(at: 1000) == Action.finish)
+        #expect(gesture.keyUp(at: 1100) == nothing)
+        #expect(!gesture.isRecording)
+    }
+
     @Test(arguments: [(410 as Int64, true), (411 as Int64, false)])
     func theSecondTapMustStartWithinThreeHundredFiftyMilliseconds(secondPress: Int64, pairs: Bool) {
         var gesture = HoldGesture(mode: .hold)

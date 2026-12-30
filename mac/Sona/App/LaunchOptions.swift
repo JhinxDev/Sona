@@ -22,6 +22,10 @@ struct LaunchOptions: Sendable {
             default: break
             }
         }
+        // The pictures change settings to show every state. Never the user's own.
+        if gallery != nil, profile == nil {
+            profile = FileManager.default.temporaryDirectory.appendingPathComponent("Sona-pictures", isDirectory: true)
+        }
     }
 }
 
