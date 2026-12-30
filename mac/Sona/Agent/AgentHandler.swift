@@ -33,6 +33,8 @@ struct AgentHandler {
             return modelList
         case "models.use":
             if request.parameters["id"]?.stringValue == "auto" {
+                let best = SpeechModelCatalog.resolve("auto", appleSilicon: ModelLibrary.appleSilicon)
+                guard model.models.isInstalled(best.id) else { throw AgentError("Install \(best.id) first.") }
                 model.useModel("auto")
                 return modelList
             }
@@ -75,7 +77,7 @@ struct AgentHandler {
         // The kind of result only, never the text.
         if case .finished(let outcome) = model.phase {
             let text = switch outcome {
-            case .pasted: "pasted"
+            case .pasted, .pastedClipboardLost: "pasted"
             case .copied(let reason): "copied:\(reason.rawValue)"
             case .kept: "kept"
             case .nothingHeard: "nothingHeard"

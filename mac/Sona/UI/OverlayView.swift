@@ -143,7 +143,7 @@ private struct PillResult: View {
 
     private var color: Color {
         switch outcome {
-        case .pasted, .kept: PillColor.success
+        case .pasted, .pastedClipboardLost, .kept: PillColor.success
         case .copied: PillColor.accent
         case .nothingHeard, .failed: PillColor.warning
         }

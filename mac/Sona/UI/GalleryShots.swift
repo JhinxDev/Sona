@@ -225,6 +225,7 @@ enum GalleryShots {
             ("recording-hands-free", .recording(handsFree: true)),
             ("transcribing", .transcribing),
             ("pasted", .finished(.pasted)),
+            ("pasted-clipboard-lost", .finished(.pastedClipboardLost)),
             ("copied", .finished(.copied(.noPermission))),
             ("copied-password", .finished(.copied(.passwordField))),
             ("kept", .finished(.kept)),

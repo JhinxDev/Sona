@@ -69,5 +69,16 @@
   {"name": "vocabulary corrects a possessive", "style": "clean", "vocabulary": [{"spoken": "jhinx", "written": "Jhinx"}], "snippets": [], "input": "jhinx's build is green.", "expected": "Jhinx's build is green."},
   {"name": "vocabulary corrects a curly possessive", "style": "clean", "vocabulary": [{"spoken": "jhinx", "written": "Jhinx"}], "snippets": [], "input": "jhinx’s build is green.", "expected": "Jhinx’s build is green."},
   {"name": "vocabulary corrects a French elision before a longer word", "style": "clean", "vocabulary": [{"spoken": "europe", "written": "Europe"}], "snippets": [], "input": "J'aime l'europe.", "expected": "J'aime l'Europe."},
-  {"name": "snippet expands on the whole utterance", "style": "clean", "vocabulary": [], "snippets": [{"trigger": "review my changes", "expansion": "Review the current changes."}], "input": "review my changes.", "expected": "Review the current changes."}
+  {"name": "snippet expands on the whole utterance", "style": "clean", "vocabulary": [], "snippets": [{"trigger": "review my changes", "expansion": "Review the current changes."}], "input": "review my changes.", "expected": "Review the current changes."},
+  {"name": "Portuguese um is a word", "style": "clean", "vocabulary": [], "snippets": [], "input": "Eu tenho um carro.", "expected": "Eu tenho um carro."},
+  {"name": "German um is a word", "style": "clean", "vocabulary": [], "snippets": [], "input": "Wir treffen uns um acht Uhr.", "expected": "Wir treffen uns um acht Uhr."},
+  {"name": "German um opens a sentence", "style": "clean", "vocabulary": [], "snippets": [], "input": "Um acht Uhr geht es los.", "expected": "Um acht Uhr geht es los."},
+  {"name": "German um ends a sentence", "style": "clean", "vocabulary": [], "snippets": [], "input": "Ich ziehe um.", "expected": "Ich ziehe um."},
+  {"name": "um without a clue about the language goes", "style": "clean", "vocabulary": [], "snippets": [], "input": "Restart um now.", "expected": "Restart now."},
+  {"name": "um goes from an English sentence", "style": "clean", "vocabulary": [], "snippets": [], "input": "I um think Friday works.", "expected": "I think Friday works."},
+  {"name": "um goes from a French sentence", "style": "clean", "vocabulary": [], "snippets": [], "input": "C'est um bien.", "expected": "C'est bien."},
+  {"name": "um is a hesitation in chosen English", "style": "clean", "language": "en", "vocabulary": [], "snippets": [], "input": "Ask Müller um about Berlin.", "expected": "Ask Müller about Berlin."},
+  {"name": "um as a sentence of its own goes", "style": "clean", "vocabulary": [], "snippets": [], "input": "Done. Um. Next.", "expected": "Done. Next."},
+  {"name": "um stays in chosen Portuguese, other hesitations go", "style": "clean", "language": "pt", "vocabulary": [], "snippets": [], "input": "Uhh, um, dois, três.", "expected": "Um, dois, três."},
+  {"name": "um stays in chosen German", "style": "clean", "language": "de", "vocabulary": [], "snippets": [], "input": "Er kam, um, wie er sagt, zu helfen.", "expected": "Er kam, um, wie er sagt, zu helfen."}
 ]

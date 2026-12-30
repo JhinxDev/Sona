@@ -63,6 +63,8 @@ does not record what you type. If you would rather not allow it, use Control + S
 - If you changed to another app, field or web page while speaking, Sona does not paste.
   The text is copied, and you decide where it goes.
 - Say "new line" or "new paragraph" for a line break.
+- Sona takes out hesitations such as "um". If you dictate in Portuguese or German, where "um"
+  is a word, choose your language in Settings.
 - Your last text is always on the Home page. History is off until you turn it on.
 
 Fn, Right Option and "press once to start, again to stop" are in **Settings**.

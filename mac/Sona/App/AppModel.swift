@@ -18,6 +18,8 @@ final class AppModel {
 
     enum Outcome: Equatable {
         case pasted
+        /// Pasted, but what the user had copied before could not be put back.
+        case pastedClipboardLost
         /// The text is on the clipboard and in Sona.
         case copied(DeliveryDecision.Reason)
         /// The text is only in the Sona window, which was in front.
@@ -337,10 +339,7 @@ final class AppModel {
             switch result {
             case .pasted(let oldClipboardLost):
                 pasted = true
-                if oldClipboardLost {
-                    notice = "What you had copied before could not be put back. Your last words are on the clipboard now."
-                }
-                show(.pasted)
+                show(oldClipboardLost ? .pastedClipboardLost : .pasted)
             case .notFetched: show(.copied(.notEditable))
             case .refused(let reason): keep(text, because: reason)
             }
@@ -395,14 +394,14 @@ final class AppModel {
         phase = .finished(outcome)
         if shortcutIsStale { applyShortcut() }
         switch outcome {
-        case .pasted, .kept: sounds.play(.ready)
+        case .pasted, .pastedClipboardLost, .kept: sounds.play(.ready)
         case .copied, .failed: sounds.play(.kept)
         case .nothingHeard: break
         }
         let time: Duration = switch outcome {
         case .pasted, .kept: .milliseconds(1_300)
         case .nothingHeard: .seconds(2)
-        case .copied: .seconds(5)
+        case .copied, .pastedClipboardLost: .seconds(5)
         case .failed: .seconds(7)
         }
         settle?.cancel()
@@ -555,13 +554,17 @@ final class AppModel {
     /// The Mac is about to sleep or the screen was locked: keep what was said so far.
     func pauseForSleep() { finishRecording() }
 
-    /// Words are being written, or the old clipboard is not back yet.
-    var hasUnfinishedWork: Bool { phase == .transcribing || paster.isRestoring }
+    /// Words are being spoken or written, or the old clipboard is not back yet.
+    var hasUnfinishedWork: Bool { isRecording || phase == .transcribing || paster.isRestoring }
 
-    /// Gives unfinished work up to 20 seconds, so that quitting does not lose words.
+    /// Gives unfinished work up to two minutes, so that quitting does not lose words. A slow Mac needs that long.
     func finishWork() async {
-        let limit = ContinuousClock.now + .seconds(20)
+        finishRecording()
+        let writing = phase == .transcribing
+        let limit = ContinuousClock.now + .seconds(120)
         while phase == .transcribing, ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(50)) }
+        // Without a history, a text that is only in the Sona window would be gone.
+        if writing, phase == .finished(.kept), !preferences.keepHistory { paster.copy(draft) }
         await paster.settle()
     }
 

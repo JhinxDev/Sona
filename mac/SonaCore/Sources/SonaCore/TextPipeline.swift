@@ -7,6 +7,9 @@ public enum TextPipeline {
     private static let protected = TextPattern(#"(?m)^[ \t]*```[^\r\n]*\r?\n[\s\S]*?^[ \t]*```[^\r\n]*|^[ \t]*~~~[^\r\n]*\r?\n[\s\S]*?^[ \t]*~~~[^\r\n]*|^(?: {4}|\t)[^\r\n]*(?:\r?\n(?: {4}|\t)[^\r\n]*)*|`[^`]*`|https?://\S+|\S*[/\\]\S+|\b[\w]+[._][\w.]+\b|\b[A-Za-z_]+\([^)]*\)"#)
     // A hyphen or an apostrophe makes it another word, as in "Uh-huh".
     private static let filler = TextPattern(#"(?<![\w]|\w[-'’])(?:um+|uh+|erm|euh+)(?![\w]|[-'’]\w)"#, ignoreCase: true)
+    // Letters and words that show the text is Portuguese or German, and words that show it is English or French.
+    private static let portugueseOrGerman = TextPattern(#"[ãõßäöü]|(?<![\w'’-])(?:eu|tenho|tem|temos|uma|isso|isto|esse|este|esta|muito|mais|com|para|por|em|de|da|foi|ele|ela|quero|preciso|como|que|seu|meu|minha|ser|ter|fazer|vou|vai|cada|sobre|hoje|agora|ou|os|ich|und|nicht|das|ist|ein|eine|einen|einem|einer|der|dem|zu|auf|wir|uns|sie|es|auch|sich|sind|geht|uhr|von|wie|eins|zwei|drei|vier|sechs|sieben|acht|neun|zehn|elf|halb|bin|habe|haben|kann|muss|heute|morgen|hier|noch|nur|wenn|dann|oder|aber|mein|dein|sein|é|não|você|está|estou|são|há|já|também|então|só)(?![\w'’])"#, ignoreCase: true)
+    private static let englishOrFrench = TextPattern(#"(?<![\w'’-])(?:(?:the|and|you|that|this|to|i|of|we|my|your|our|are|have|can|what|with|how|when|if|but|they|he|she|there|here|please|yes|think|just|le|la|les|une|est|et|pas|il|elle|ce|vous|nous|dans|pour|avec|sur|alors|donc|oui)(?!\w)|(?:j|c|l|n|qu)['’](?=\w))"#, ignoreCase: true)
     // A mark that closes the words before it, unlike the dot that opens ".NET" or ".5". Used with `match(_:at:)`.
     private static let mark = TextPattern(#"(?>[,.;:!?…]+)(?![\p{L}\p{N}_])"#)
     // A word in small letters only, so "iPhone" keeps its own spelling. Used with `match(_:at:)`.
@@ -27,7 +30,7 @@ public enum TextPipeline {
             return placeholder(literals.count - 1)
         }
         if let expansion = snippet(for: transcript, in: preferences.snippets) { return expansion }
-        text = removeFillers(text, french: preferences.language == "fr")
+        text = removeFillers(text, language: preferences.language)
         text = applyVocabulary(preferences.vocabulary, to: text, literals: &literals)
         text = repeatedSpace.replacing(text, with: " ").trimmingScalars { $0 == " " || $0 == "," }
         text = DictationLayout.apply(text, style: preferences.style)
@@ -51,7 +54,7 @@ public enum TextPipeline {
 
     /// Takes out hesitations with the spaces and commas that only belonged to them. A space the
     /// recogniser wrote anywhere else, as before ".NET" or a French question mark, stays.
-    private static func removeFillers(_ text: String, french: Bool) -> String {
+    private static func removeFillers(_ text: String, language: String) -> String {
         let fillers = filler.matches(text)
         guard !fillers.isEmpty else { return text }
         let units = Array(text.utf16)
@@ -75,6 +78,7 @@ public enum TextPipeline {
             let end = start + found.range.length
             // All capitals is an acronym, such as ERM.
             if start < cursor || units[start..<end].allSatisfy(isCapital) { continue }
+            if isWord(units[start..<end], in: units, text: text, language: language) { continue }
             take(until: start)
             removed = true
             if isCapital(units[start]), opensSentence(output) { capital = true }
@@ -91,7 +95,7 @@ public enum TextPipeline {
                 // A comma that only set the hesitation off goes with it: "I think, um." keeps one mark.
                 if output.last?.isOne(of: ",") == true, units[next].isOne(of: ",.!?…") { output.removeLast() }
                 // French writes a space before these marks, and the recogniser wrote it.
-                if spaced, !ownComma, units[next].isOne(of: "?!;:"), french || startsLikeEuh(units[start..<end]) {
+                if spaced, !ownComma, units[next].isOne(of: "?!;:"), language == "fr" || startsLikeEuh(units[start..<end]) {
                     output.append(space)
                 }
             } else if next == units.count || units[next].isOne(of: "\r\n") {
@@ -116,6 +120,17 @@ public enum TextPipeline {
 
     private static func startsLikeEuh(_ filler: ArraySlice<UInt16>) -> Bool {
         String(decoding: filler.prefix(2), as: UTF16.self).lowercased() == "eu"
+    }
+
+    /// "Um" is a word in Portuguese and German, as in "um carro" and "um acht Uhr". Without a chosen
+    /// language the other words of the text tell.
+    private static func isWord(_ found: ArraySlice<UInt16>, in units: [UInt16], text: String, language: String) -> Bool {
+        guard found.count == 2, found.last?.isOne(of: "mM") == true else { return false }
+        if language != "auto" { return language == "pt" || language == "de" }
+        let next = skipSpaces(units, from: found.endIndex)
+        let setOff = next < units.count && (units[next].isOne(of: ",")
+            || (units[next].isOne(of: ".!?…") && opensSentence(Array(units[..<found.startIndex]))))
+        return !setOff && !portugueseOrGerman.matches(text).isEmpty && englishOrFrench.matches(text).isEmpty
     }
 
     private static func skipSpaces(_ units: [UInt16], from start: Int) -> Int {

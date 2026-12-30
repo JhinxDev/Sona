@@ -11,6 +11,7 @@ struct SharedCase: Sendable, CustomTestStringConvertible {
     let snippets: [Snippet]
     let input: String
     let expected: String
+    let language: String
 
     var testDescription: String { "\(file): \(name)" }
 }
@@ -24,6 +25,7 @@ enum SharedRules {
         let vocabulary: [Word]
         let snippets: [Short]
         let input, expected: String
+        let language: String?
     }
 
     // <root>/mac/SonaCore/Tests/SonaCoreTests/<this file>
@@ -45,7 +47,7 @@ enum SharedRules {
                 SharedCase(file: file.lastPathComponent, name: raw.name, style: raw.style,
                            vocabulary: raw.vocabulary.map { Replacement(spoken: $0.spoken, written: $0.written) },
                            snippets: raw.snippets.map { Snippet(trigger: $0.trigger, expansion: $0.expansion) },
-                           input: raw.input, expected: raw.expected)
+                           input: raw.input, expected: raw.expected, language: raw.language ?? "auto")
             }
         }
     }
@@ -70,6 +72,7 @@ enum SharedRules {
         preferences.style = try #require(DraftStyle(rawValue: testCase.style))
         preferences.vocabulary = testCase.vocabulary
         preferences.snippets = testCase.snippets
+        preferences.language = testCase.language
         let result = TextPipeline.apply(testCase.input, preferences: preferences)
         #expect(result.isExactly(testCase.expected), "got \(result.debugDescription), expected \(testCase.expected.debugDescription)")
     }

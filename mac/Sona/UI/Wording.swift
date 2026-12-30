@@ -124,7 +124,7 @@ extension DeliveryDecision.Reason {
 extension AppModel.Outcome {
     var headline: String {
         switch self {
-        case .pasted: "Pasted"
+        case .pasted, .pastedClipboardLost: "Pasted"
         case .copied: "Copied. Press ⌘V to paste."
         case .kept: "Your words are in Sona"
         case .nothingHeard: "Nothing heard. Is the microphone muted?"
@@ -134,7 +134,7 @@ extension AppModel.Outcome {
 
     var symbol: String {
         switch self {
-        case .pasted, .kept: "checkmark.circle.fill"
+        case .pasted, .pastedClipboardLost, .kept: "checkmark.circle.fill"
         case .copied: "doc.on.clipboard.fill"
         case .nothingHeard: "mic.slash.fill"
         case .failed: "exclamationmark.triangle.fill"
@@ -142,7 +142,11 @@ extension AppModel.Outcome {
     }
 
     var reason: String? {
-        if case .copied(let reason) = self { reason.explanation } else { nil }
+        switch self {
+        case .copied(let reason): reason.explanation
+        case .pastedClipboardLost: "What you had copied before could not be put back."
+        default: nil
+        }
     }
 }
 

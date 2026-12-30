@@ -44,9 +44,14 @@ public actor ParakeetEngine: SpeechEngine {
         guard manager == nil else { return }
         guard AsrModels.modelsExist(at: folder, version: .v3) else { throw SpeechEngineError.modelMissing }
         // Not `AsrModels.load`: that one deletes a file it cannot open and downloads it again without asking.
-        let models = try AsrModels.loadLocal(
-            from: folder, version: .v3, configuration: Self.configuration(processorOnly: processorOnly))
-        try await use(models)
+        do {
+            let models = try AsrModels.loadLocal(
+                from: folder, version: .v3, configuration: Self.configuration(processorOnly: processorOnly))
+            try await use(models)
+        } catch {
+            NSLog("Sona: Parakeet did not open: %@", error.localizedDescription)
+            throw SpeechEngineError.modelUnreadable
+        }
     }
 
     public func unload() async {
