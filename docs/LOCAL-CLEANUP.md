@@ -13,8 +13,8 @@ style; Lowercase uses the model's very casual style. Verbatim and exact snippets
 bypass the model. Clean joins sentence lines into paragraphs while preserving
 lists, code and intentional paragraph breaks. Long prose gets sentence-boundary
 paragraph breaks. “New paragraph” / “new line” (or “nouveau paragraphe” /
-“nouvelle ligne”) request explicit breaks in Clean and Notes. Notes keeps note
-lines; Verbatim keeps the original layout. Voice dictation and local WAV transcription share this stage.
+“nouvelle ligne”) request explicit breaks in Clean and Notes. As ordinary words,
+as in “add a new line of code”, they stay in the text. Notes keeps note lines; Verbatim keeps the original layout. Voice dictation and local WAV transcription share this stage.
 
 GPU preference uses an installed CUDA runtime first. With only the CPU runtime
 installed it uses CPU; a CUDA failure does not silently switch engines. Memory
