@@ -7,6 +7,7 @@ internal sealed record RetainedDraftNotice(string Title, string Hint)
         bool pasteRequested, bool pasteConfirmed, bool sendAccepted, string? outcome)
     {
         if (limitReached) return new("Draft ready", "Recording limit reached.");
+        if (outcome == "LockRetained") return new("Draft ready", "Nothing was pasted. Open to review.");
         if (outcome == "InterruptedRetained") return new("Draft recovered", "Microphone interrupted. Review first.");
         if (outcome == "UnicodeConfirmedSendWithheld") return new("Draft inserted", "Check the chat before sending.");
         if (outcome == "UnicodeUnconfirmed") return new("Check the draft", "Check the chat before retrying.");

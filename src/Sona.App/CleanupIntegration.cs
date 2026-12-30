@@ -161,7 +161,7 @@ public partial class MainWindow
     }
     private async void InstallCleanup_Click(object sender, RoutedEventArgs e)
     {
-        if (SettingsBusy) { CleanupResult.Text = "Finish the current operation first."; return; }
+        if (CleanupBusy) { CleanupResult.Text = "Finish the current operation first."; return; }
         var modelId = CleanupModelChoice?.SelectedItem is ComboBoxItem item ? (string)item.Tag : preferences.CleanupModel;
         cleanupInstallOperation = InstallCleanupAsync((string)((ComboBoxItem)CleanupEngineChoice.SelectedItem).Tag, modelId); await cleanupInstallOperation;
     }
@@ -175,7 +175,7 @@ public partial class MainWindow
         try { await CleanupAssets.RetryCleanupAsync(); await CleanupAssets.InstallAsync(engine, model.Id, progress, cleanupInstallCancellation.Token); cleanupPercent = 100; cleanupOutcome = "installed"; CleanupResult.Text = $"{model.Name} setup verified. Save preferences to apply if changed."; }
         catch (OperationCanceledException) { cleanupOutcome = "cancelled"; CleanupResult.Text = "Setup cancelled. Existing installed assets were preserved."; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException)
-        { cleanupOutcome = "failed"; CleanupResult.Text = "Setup could not finish. Existing files were preserved. Check connection and disk space."; }
+        { cleanupOutcome = "failed"; CleanupResult.Text = "Setup could not finish. Existing files were preserved. " + (ex is IOException ? ex.Message : "Check connection and disk space."); }
         finally { cleanupInstalling = false; InstallCleanupButton.IsEnabled = true; RefreshCleanupStatus(); RefreshSettingsActions(); }
     }
     private async void CancelCleanupSetup_Click(object sender, RoutedEventArgs e)
@@ -190,13 +190,14 @@ public partial class MainWindow
     }
     private async void LoadCleanup_Click(object sender, RoutedEventArgs e)
     {
-        if (SettingsBusy) return;
+        if (CleanupBusy) return;
+        if (downloadingModel != null) { CleanupResult.Text = "Finish the current operation first."; return; }
         if (!preferences.CleanupEnabled) { CleanupResult.Text = "Enable cleanup and Save preferences first."; return; }
         cleanupPreparation = WarmCleanupAsync(); await cleanupPreparation;
     }
     private async void UnloadCleanup_Click(object sender, RoutedEventArgs e)
     {
-        if (SettingsBusy) return;
+        if (CleanupBusy) return;
         preferencesApplying = true;
         RefreshSettingsActions();
         try { await cleanupModel.UnloadAsync(modelLifetime.Token); CleanupResult.Text = "Cleanup model unloaded. The next dictation will load it again."; }

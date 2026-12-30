@@ -545,9 +545,14 @@ internal static partial class InsertOnReturnFixture
         world.Check(world.Detail.EndsWith("Your earlier draft stopped waiting. History has it, unless history was paused."), name + ": Home says where the first one is");
 
         name = "Locked during the next recording";
-        await world.DictateAsync(world.Leave);
-        await world.StartAndCancelAsync(world.Lock);
-        world.Check(!await world.WaitingAsync() && world.Copied == Text && world.Session == SessionState.Cancelled, name + ": both end, and the earlier draft gets its recovery copy");
+        first = await world.DictateAsync(world.Leave);
+        second = await world.DictateAsync(world.Lock, next); await world.OperationAsync();
+        world.Check(!await world.WaitingAsync() && first.Pastes == 0 && world.Copied == Text, name + ": the earlier draft stops waiting and gets its recovery copy");
+        world.Check(second.Pastes == 0 && world.Session == SessionState.Ready && world.Draft == next && world.Detail.StartsWith("The PC was locked"), name + ": the words of this recording are kept for review");
+
+        name = "Locked while Sona transcribes";
+        var locked = await world.DictateAsync(() => { }, whileTranscribing: world.Lock);
+        world.Check(locked.Pastes == 0 && !await world.WaitingAsync() && world.Session == SessionState.Ready && world.Draft == Text && world.Detail.StartsWith("The PC was locked"), name + ": the words are kept and nothing is pasted");
     }
 
     private static async Task LastMomentAsync(World world)
@@ -768,8 +773,8 @@ internal static partial class InsertOnReturnFixture
         public bool TimerRuns => ((DispatcherTimer)Field("timer")!).IsEnabled;
         public bool NeverShown => !window.IsVisible && !window.OverlayForTests.IsVisible;
         public bool Waits => Field("waitingDraft") != null;
-        /// <summary>What Sona does when the PC is locked or goes to sleep.</summary>
-        public void Lock() => Call("StopEverything");
+        /// <summary>The owner locks the PC.</summary>
+        public void Lock() => window.OnSessionSwitch(Microsoft.Win32.SessionSwitchReason.SessionLock);
         /// <summary>Esc, or the X on the recording display.</summary>
         public void RequestCancel() => window.CancelForTests();
         public async Task CancelAsync() { RequestCancel(); await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); }

@@ -104,7 +104,7 @@ public partial class MainWindow
     private bool speechWarming;
     private async Task WarmSelectedAsync()
     {
-        if (arguments.Contains("--test-ui") || shutdownPending || speechWarming || preferencesApplying || processing || recorder != null || preparing || downloadingModel != null || cleanupInstalling) return;
+        if (arguments.Contains("--test-ui") || shutdownPending || speechWarming || preferencesApplying || processing || recorder != null || preparing || downloadingModel != null) return;
         speechWarming = true;
         ResidentStatus.Text = "Loading the selected model into memory…";
         RefreshSettingsActions();
@@ -114,7 +114,7 @@ public partial class MainWindow
     }
     private async void LoadModel_Click(object sender, RoutedEventArgs e)
     {
-        if (SettingsBusy) { ModelResult.Text = "Finish the current operation first."; return; }
+        if (SettingsBusy || downloadingModel != null) { ModelResult.Text = "Finish the current operation first."; return; }
         modelPreparation = WarmSelectedAsync(); await modelPreparation;
     }
     private async void UnloadModel_Click(object sender, RoutedEventArgs e)

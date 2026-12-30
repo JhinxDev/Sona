@@ -34,10 +34,14 @@
   #define MyAppName "Sona Installer Test"
   #define MyAppId "{{4D2B8E6A-1C3F-4A97-B5E0-7A9D2C6F1B84}}"
   #define MyOutputBaseFilename "Sona-Setup-Test"
+  ; No program takes this name, so a running Sona does not stop the rehearsal.
+  #define MyAppMutex "SonaInstallerTest-{username}"
 #else
   #define MyAppName "Sona"
   #define MyAppId "{{9A3C6F1E-7B4D-4E2A-8C51-2F6D9B7A0E13}}"
   #define MyOutputBaseFilename "Sona-Setup-" + MyAppVersion
+  ; The name Sona holds while it runs (AppPaths.ProductionMutexName).
+  #define MyAppMutex "Murmur-{username}"
 #endif
 
 [Setup]
@@ -63,6 +67,8 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
+; Setup and Uninstall ask the owner to quit a running Sona first.
+AppMutex={#MyAppMutex}
 RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -92,6 +98,10 @@ Source: "{#MyEngineSourceDir}\*"; DestDir: "{#MyEngineTargetDir}"; Tasks: engine
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\Sona.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\Sona.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
+[UninstallDelete]
+; Written after installation by the code below, so the uninstaller does not know it.
+Type: files; Name: "{app}\installation.json"
+
 [Run]
 Filename: "{app}\Sona.exe"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
@@ -113,4 +123,18 @@ begin
       '}' + #13#10;
     SaveStringToFile(ExpandConstant('{app}\installation.json'), receipt, False);
   end;
+end;
+
+// Sona writes its own startup entry. It is removed only when it starts the copy
+// that is being uninstalled. Settings, history and models are never touched.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  command, ours: String;
+begin
+  if CurUninstallStep <> usUninstall then
+    exit;
+  ours := Lowercase('"' + ExpandConstant('{app}\Sona.exe') + '"');
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Sona', command) then
+    if Pos(ours, Lowercase(command)) = 1 then
+      RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Sona');
 end;

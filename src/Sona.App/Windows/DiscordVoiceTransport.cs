@@ -30,13 +30,17 @@ internal sealed class DiscordVoiceTransport(ProtectedCredentials vault, string p
         try
         {
         var credentials = vault.Load();
+        var denied = false;
         for (var index = 0; index < 10; index++)
         {
             var candidate = new NamedPipeClientStream(".", pipePrefix + index, PipeDirection.InOut, PipeOptions.Asynchronous);
             try { await candidate.ConnectAsync(150, cancellation); pipe = candidate; break; }
             catch (TimeoutException) { candidate.Dispose(); }
             catch (IOException) { candidate.Dispose(); }
+            // A pipe of a program that runs as administrator refuses everybody else.
+            catch (UnauthorizedAccessException) { candidate.Dispose(); denied = true; }
         }
+        if (pipe == null && denied) throw new DiscordElevatedException();
         if (pipe == null) throw new IOException("Discord connection is unavailable. Open Discord or reconnect call protection from Settings.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(8));
         await WriteFrameAsync(0, JsonSerializer.SerializeToElement(new { v = 1, client_id = credentials.ClientId }), deadline.Token);
@@ -168,3 +172,4 @@ internal sealed class DiscordVoiceTransport(ProtectedCredentials vault, string p
     public ValueTask DisconnectAsync() => new(DisposeConnectionAsync());
     public ValueTask DisposeAsync() => new(DisposeConnectionAsync());
 }
+internal sealed class DiscordElevatedException() : IOException("Discord is running as administrator, so Sona cannot reach it. Start Discord without administrator rights, run Sona as administrator, or turn call protection off.");

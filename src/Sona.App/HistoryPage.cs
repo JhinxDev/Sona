@@ -16,6 +16,8 @@ public partial class MainWindow
     private Guid? historySelection;
     private bool historyStorageFailed;
     private bool savedDraftStorageFailed;
+    private bool historyWritePending;
+    private bool savedDraftWritePending;
     private Guid[]? pendingHistoryClear;
     private bool historyRefreshing;
     private bool suppressCurrentDraftHistory;
@@ -75,21 +77,34 @@ public partial class MainWindow
         {
             if (arguments.Contains("--test-ui")) HistorySaveForTests?.Invoke();
             HistoryStore.Save(HistoryPath, historyEntries.Where(x => !x.Saved));
+            if (historyWritePending) HistoryResult.Text = "History is saved again.";
+            historyWritePending = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            historyStorageFailed = true;
-            HistoryResult.Text = "History is still available in this session. " + ex.Message;
+            // Only a file that cannot be read or is broken stops saving. After a failed write, such as
+            // a briefly locked file or a full disk, the records are written again at the next change.
+            historyStorageFailed = ex is HistoryUnreadableException;
+            historyWritePending = !historyStorageFailed;
+            HistoryResult.Text = (historyStorageFailed ? "History is still available in this session. " : "History could not be saved and is tried again at the next change. ") + ex.Message;
         }
     }
     private void SaveEditedDrafts()
     {
         if (savedDraftStorageFailed) return;
-        try { HistoryStore.Save(SavedDraftPath, historyEntries.Where(x => x.Saved)); }
+        try
+        {
+            HistoryStore.Save(SavedDraftPath, historyEntries.Where(x => x.Saved));
+            if (savedDraftWritePending) DraftReviewResult.Text = "Saved drafts are written again.";
+            savedDraftWritePending = false;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            savedDraftStorageFailed = true;
-            DraftReviewResult.Text = "Saved draft storage failed. Your current draft is still here; the saved file was preserved.";
+            savedDraftStorageFailed = ex is HistoryUnreadableException;
+            savedDraftWritePending = !savedDraftStorageFailed;
+            DraftReviewResult.Text = savedDraftStorageFailed
+                ? "Saved draft storage failed. Your current draft is still here; the saved file was preserved."
+                : "The saved draft could not be written and is tried again at the next change. Your current draft is still here.";
         }
     }
     private void MarkHistoryInserted(bool persist = true)
@@ -131,8 +146,8 @@ public partial class MainWindow
                 ClearHistorySearchButton.Visibility = string.IsNullOrEmpty(HistorySearch.Text) ? Visibility.Collapsed : Visibility.Visible;
             HistoryLabel.Text = preferences.KeepHistory ? "Your past dictations, stored locally on this device." : "New dictations stay in this session. Previously stored history and explicitly saved drafts remain on this device.";
             var ids = visible.Where(item => !item.Saved).Select(item => item.Id).Distinct().ToArray();
-            var saved = historyEntries.Count(item => item.Saved);
-            HistoryCountPreview.Text = $"{ids.Length} recent {(ids.Length == 1 ? "record" : "records")} in {HistoryFiltering.RangeLabel(filter)}{(string.IsNullOrWhiteSpace(HistorySearch.Text) ? "" : " matching your search")}. {saved} saved {(saved == 1 ? "draft stays" : "drafts stay")} separate.";
+            var saved = visible.Count(item => item.Saved);
+            HistoryCountPreview.Text = $"{ids.Length} recent{(saved == 0 ? "" : $", {saved} saved")}";
             ClearHistoryButton.Content = "Clear recent history";
             RefreshHistoryActions(ids.Length, visible.Count);
             if (pendingHistoryClear != null && pendingHistoryClear.Any(id => !ids.Contains(id))) ResetHistoryClear();
@@ -223,7 +238,11 @@ public partial class MainWindow
     }
     private void History_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && History.SelectedItem is HistoryItem item)
+        if (e.Key != Key.Enter) return;
+        // Enter on a row's Copy or Delete button presses that button.
+        for (var current = e.OriginalSource as DependencyObject; current != null && !ReferenceEquals(current, History); current = VisualTreeHelper.GetParent(current))
+            if (current is ButtonBase) return;
+        if (History.SelectedItem is HistoryItem item)
         {
             RestoreHistoryDraft(item);
             e.Handled = true;
@@ -304,6 +323,8 @@ public partial class MainWindow
     private void RestoreHistoryDraft(HistoryItem item)
     {
         if (SettingsBusy) { HistoryResult.Text = "Finish or cancel dictation before opening a history draft."; return; }
+        // Keep the edits of the draft that is about to be replaced, also when it is the same record.
+        RetainCurrentDraft(); item = historyEntries.FirstOrDefault(x => x.Id == item.Id) ?? item;
         cancellation?.Cancel(); preparedInsertionTest = insertionTestHolding = false; target = null;
         session = new(); session.Begin(); session.Stop(); session.Complete(item.Original, item.Draft);
         if (item.Inserted) session.MarkInserted();
@@ -342,6 +363,9 @@ public partial class MainWindow
                 if (stored.Any(item => item.Saved && ids.Contains(item.Id)))
                 { ResetHistoryClear(); HistoryResult.Text = "A record was saved after the preview. Nothing was cleared; preview again."; return; }
                 HistoryStore.Save(HistoryPath, stored.Where(item => item.Saved || !ids.Contains(item.Id)));
+                // A session that could not read this file never loaded it. Take its records in before
+                // saving resumes, or the next save would drop them.
+                if (historyStorageFailed) historyEntries.AddRange(stored.Where(item => !item.Saved && !ids.Contains(item.Id) && !historyEntries.Any(loaded => loaded.Id == item.Id)).ToList());
             }
             else if (preferences.KeepHistory)
                 HistoryStore.Save(HistoryPath, historyEntries.Where(item => !item.Saved && !ids.Contains(item.Id)));
@@ -369,13 +393,38 @@ public partial class MainWindow
             Filter = "Audio files (*.wav;*.mp3;*.m4a;*.flac;*.wma;*.aac;*.mp4)|*.wav;*.mp3;*.m4a;*.flac;*.wma;*.aac;*.mp4|WAV audio (*.wav)|*.wav|All files (*.*)|*.*",
             Multiselect = false
         };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(this) == true) _ = TranscribeFileAsync(dialog.FileName);
+    }
+    private static string? DroppedFile(DragEventArgs e) => e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files ? files[0] : null;
+    private void File_DragOver(object sender, DragEventArgs e)
+    {
+        var accepted = DroppedFile(e) != null && !SettingsBusy;
+        e.Effects = accepted ? DragDropEffects.Copy : DragDropEffects.None;
+        FileDrop.SetResourceReference(Border.BorderBrushProperty, accepted ? "Accent" : "MaterialEdge");
+        e.Handled = true;
+    }
+    private void File_DragLeave(object sender, DragEventArgs e) => FileDrop.SetResourceReference(Border.BorderBrushProperty, "MaterialEdge");
+    private void File_Drop(object sender, DragEventArgs e)
+    {
+        File_DragLeave(sender, e);
+        e.Handled = true;
+        if (DroppedFile(e) is { } path) _ = TranscribeFileAsync(path);
+        else FileResult.Text = "Drop one audio file at a time.";
+    }
+    private async Task TranscribeFileAsync(string path)
+    {
+        if (SettingsBusy) { FileResult.Text = "Finish or cancel the current dictation first."; return; }
+        ChooseFileButton.IsEnabled = false; FileResult.Text = "Reading the file…";
         try
         {
-            _ = Sona.App.Audio.AudioFileDecoder.DecodeTo16kMonoWav(dialog.FileName);
-            Pages.SelectedIndex = 0; operation = ReplayAsync(dialog.FileName);
+            // Off the window's thread: a long recording takes a moment to read.
+            await Task.Run(() => _ = Sona.App.Audio.AudioFileDecoder.DecodeTo16kMonoWav(path));
+            if (SettingsBusy) { FileResult.Text = "Finish or cancel the current dictation first."; return; }
+            FileResult.Text = "";
+            Pages.SelectedIndex = 0; operation = ReplayAsync(path);
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or FormatException or NAudio.MmException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or FormatException or NAudio.MmException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         { FileResult.Text = ex.Message; }
+        finally { ChooseFileButton.IsEnabled = true; }
     }
 }

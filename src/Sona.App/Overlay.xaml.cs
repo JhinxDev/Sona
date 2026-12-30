@@ -275,8 +275,23 @@ public partial class Overlay : Window
         else ResetWaveform();
     }
 
+    private bool offersRetry;
+    public event Action? RetryRequested;
+    public void UpdateRetryNotice(string title, string hint)
+    {
+        UpdateRetainedNotice(title, hint);
+        DescribeReview("Try again", "Try to recognize the kept recording again");
+        offersRetry = true;
+    }
+    private void DescribeReview(string tip, string name)
+    {
+        NoticeReview.ToolTip = tip;
+        System.Windows.Automation.AutomationProperties.SetName(NoticeReview, name);
+    }
+
     public void UpdateRetainedNotice(string title, string hint)
     {
+        offersRetry = false; DescribeReview("Open draft", "Open draft to review or copy");
         UpdateTranscript("", "");
         Update(title, hint);
         NoticeTitle.Text = title; NoticeHint.Text = hint;
@@ -374,7 +389,7 @@ public partial class Overlay : Window
     }
     public void SetReviewAction(bool visible)
     { TranscriptArea.Visibility = !retainedNotice && visible && (display == "Panel" || !string.IsNullOrEmpty(transcriptText)) ? Visibility.Visible : Visibility.Collapsed; UpdateCapsuleWidth(); }
-    private void Review_Click(object sender, RoutedEventArgs e) => ReviewRequested?.Invoke();
+    private void Review_Click(object sender, RoutedEventArgs e) { if (offersRetry && ReferenceEquals(sender, NoticeReview)) RetryRequested?.Invoke(); else ReviewRequested?.Invoke(); }
     private void Stop_Click(object sender, RoutedEventArgs e) => StopRequested?.Invoke();
     private void Cancel_Click(object sender, RoutedEventArgs e) => CancelRequested?.Invoke();
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }

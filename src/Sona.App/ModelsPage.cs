@@ -16,7 +16,16 @@ public partial class MainWindow
     private int downloadPercent;
     private string downloadOutcome = "idle";
     private bool preferencesApplying;
-    private bool SettingsBusy => !preferencesLoad.CanSave || processing || recorder != null || shutdownPending || cleanupInstalling || preferencesApplying || speechWarming || cleanupWarming || preparing || session?.State == SessionState.Recording;
+    private bool SettingsBusy => !preferencesLoad.CanSave || processing || recorder != null || shutdownPending || preferencesApplying || speechWarming || cleanupWarming || preparing || session?.State == SessionState.Recording;
+    // A cleanup download stops only work on the cleanup files, not dictation or settings.
+    private bool CleanupBusy => SettingsBusy || cleanupInstalling;
+    private bool ModelActionsAllowed => !SettingsBusy && downloadingModel == null;
+    // Cards are built while busy too, for instance when a download ends during a dictation.
+    private void RefreshModelActions()
+    {
+        foreach (var button in modelActions) button.IsEnabled = ModelActionsAllowed;
+    }
+    private readonly List<Button> modelActions = new();
     private readonly Dictionary<string, TextBlock> modelStateLabels = new();
     private string? viewedModelFamily;
     private static readonly Geometry ModelWaveGeometry = FreezeGeometry("M2,9 L2,15 M7.5,5 L7.5,19 M13,2 L13,22 M18.5,6 L18.5,18 M24,10 L24,14");
@@ -26,7 +35,7 @@ public partial class MainWindow
     {
         overlay.UpdateModel(ModelCatalog.Get(Transcriber.SelectedModel(preferences)).Name);
         RefreshResidentStatusIfReady();
-        ModelCards.Children.Clear(); modelStateLabels.Clear();
+        ModelCards.Children.Clear(); modelStateLabels.Clear(); modelActions.Clear();
         var selectedModel = ModelCatalog.Get(Transcriber.SelectedModel(preferences));
         var activeFamily = ModelFamily(selectedModel);
         viewedModelFamily ??= activeFamily;
@@ -79,27 +88,38 @@ public partial class MainWindow
             {
                 var badge = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 1), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
                 badge.SetResourceReference(Border.BackgroundProperty, "Panel"); badge.SetResourceReference(Border.BorderBrushProperty, "Success");
-                var badgeText = ModelText("Active", 10, false); badgeText.SetResourceReference(TextBlock.ForegroundProperty, "Success");
+                var badgeText = ModelText("Active", 12, false); badgeText.SetResourceReference(TextBlock.ForegroundProperty, "Success");
                 var badgeContent = new StackPanel { Orientation = Orientation.Horizontal }; var dot = new System.Windows.Shapes.Ellipse { Width = 5, Height = 5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) }; dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Success"); badgeContent.Children.Add(dot); badgeContent.Children.Add(badgeText); badge.Child = badgeContent;
                 AutomationProperties.SetAutomationId(badgeText, "ModelActive-" + model.Id); AutomationProperties.SetName(badgeText, model.Name + ", active for the next dictation"); nameLine.Children.Add(badge);
             }
             identity.Children.Add(nameLine);
-            var metadata = ModelText($"{model.Provider} · {model.Languages} · {(ModelCatalog.NeedsCuda(model.Id) ? "CUDA required" : model.IsTranscribeCpp ? "GPU recommended · CPU/Vulkan" : "CPU / CUDA")}", 11, true); metadata.Margin = new Thickness(0, 4, 0, 0); identity.Children.Add(metadata);
-            var state = ModelText(ModelState(model, installed, active, loaded, downloading), 11, true); state.Margin = new Thickness(0, 3, 0, 0); identity.Children.Add(state); modelStateLabels[model.Id] = state;
+            var metadata = ModelText($"{model.Provider} · {model.Languages} · {(ModelCatalog.NeedsCuda(model.Id) ? "CUDA required" : model.IsTranscribeCpp ? "GPU recommended · CPU/Vulkan" : "CPU / CUDA")}", 12, true); metadata.Margin = new Thickness(0, 4, 0, 0); identity.Children.Add(metadata);
+            var state = ModelText(ModelState(model, installed, active, loaded, downloading), 12, true); state.Margin = new Thickness(0, 3, 0, 0); identity.Children.Add(state); modelStateLabels[model.Id] = state;
             var details = new Expander { Header = "Details & measurements", Margin = new Thickness(0, 5, 0, 0) };
-            var detailText = ModelText($"{model.Description}\n{model.ParametersMillions}M parameters · {model.Runtime} local runtime · {model.License}\n{model.Measurements}", 11, true); detailText.Margin = new Thickness(0, 6, 0, 0); details.Content = detailText;
+            var detailText = ModelText($"{model.Description}\n{model.ParametersMillions}M parameters · {model.Runtime} local runtime · {model.License}\n{model.Measurements}", 12, true); detailText.Margin = new Thickness(0, 6, 0, 0); details.Content = detailText;
             AutomationProperties.SetName(details, model.Name + " details and measured benchmarks"); identity.Children.Add(details);
 
-            var action = new Button { Content = downloading ? "Downloading" : installed ? active ? "Verify" : "Use model" : "Download", Tag = model.Id, IsEnabled = !SettingsBusy && downloadingModel == null, Padding = new Thickness(9, 7, 9, 7), MinHeight = 32, VerticalAlignment = VerticalAlignment.Top, FontSize = 11 };
+            var action = new Button { Content = downloading ? "Downloading" : installed ? active ? "Verify" : "Use model" : "Download", Tag = model.Id, IsEnabled = ModelActionsAllowed, Padding = new Thickness(9, 7, 9, 7), MinHeight = 32, VerticalAlignment = VerticalAlignment.Top, FontSize = 12 };
             action.SetResourceReference(Button.BackgroundProperty, "Inset"); action.SetResourceReference(Button.ForegroundProperty, "Ink"); action.SetResourceReference(Button.BorderBrushProperty, "Line");
-            AutomationProperties.SetAutomationId(action, "ModelAction-" + model.Id); AutomationProperties.SetName(action, (installed ? active ? "Verify active " : "Verify and use " : "Download ") + model.Name); action.Click += ModelAction_Click; Grid.SetColumn(action, 1); Grid.SetRow(action, 1); action.HorizontalAlignment = HorizontalAlignment.Left; action.Margin = new Thickness(0, 12, 0, 0); row.Children.Add(action);
-            var shell = new ModelRowBorder { Width = 304, Margin = new Thickness(0, 0, 12, 12), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Child = row };
+            AutomationProperties.SetAutomationId(action, "ModelAction-" + model.Id); AutomationProperties.SetName(action, (installed ? active ? "Verify active " : "Verify and use " : "Download ") + model.Name); modelActions.Add(action); action.Click += ModelAction_Click; Grid.SetColumn(action, 1); Grid.SetRow(action, 1); action.HorizontalAlignment = HorizontalAlignment.Left; action.Margin = new Thickness(0, 12, 0, 0); row.Children.Add(action);
+            var shell = new ModelRowBorder { Margin = new Thickness(0, 0, 12, 12), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Child = row };
             shell.SetResourceReference(Border.BorderBrushProperty, "Line"); shell.SetResourceReference(Border.BackgroundProperty, "Panel");
             AutomationProperties.SetAutomationId(shell, "ModelRow-" + model.Id);
             AutomationProperties.SetName(shell, model.Name + ", " + (active ? "active for next use, " : "") + (loaded ? "loaded in memory, " : "not loaded in memory, ") + (installed ? "installed" : "not installed")); ModelCards.Children.Add(shell);
         }
         RefreshOnboarding();
     }
+
+    // As many equal columns as fit, so the cards always fill the row.
+    private void ModelCards_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged || e.NewSize.Width <= 0) return;
+        ModelCards.ItemWidth = Math.Floor(e.NewSize.Width / Math.Max(1, Math.Floor(e.NewSize.Width / 312)));
+    }
+
+    // Sona's own messages name the reason. A network error is only a code to most people.
+    private static string DownloadProblem(Exception error) => error is System.Net.Http.HttpRequestException
+        ? "The server could not be reached. Check the internet connection and try again." : error.Message;
 
     private static string ModelFamily(LocalModel model) => model.IsTranscribeCpp ? "Qwen3-ASR" : model.IsParakeet ? "Parakeet" : "Whisper";
 
@@ -175,7 +195,7 @@ public partial class MainWindow
         });
         try { await modelStore.RetryCleanupAsync(); await ParakeetAssets.RetryCleanupAsync(); await TranscribeAssets.RetryCleanupAsync(); await modelStore.InstallAsync(id, progress, modelDownloadCancellation.Token); await PrepareModelRuntimeAsync(id, modelDownloadCancellation.Token); downloadOutcome = "verified"; downloadPercent = 100; ModelResult.Text = "Download verified. Choose Use model to make it active."; }
         catch (OperationCanceledException) { downloadOutcome = "cancelled"; ModelResult.Text = "Download cancelled. Partial data was removed."; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Net.Http.HttpRequestException) { downloadOutcome = modelStore.CleanupPending || ParakeetAssets.CleanupPending || TranscribeAssets.CleanupPending ? "cleanup-pending" : "failed"; ModelResult.Text = "Download failed. Existing model files were preserved; check connectivity and disk space. Cancel / retry download releases partial files."; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Net.Http.HttpRequestException) { downloadOutcome = modelStore.CleanupPending || ParakeetAssets.CleanupPending || TranscribeAssets.CleanupPending ? "cleanup-pending" : "failed"; ModelResult.Text = "The download did not finish. " + DownloadProblem(ex); }
         finally { downloadingModel = null; RefreshModelCards(); RefreshSettingsActions(); }
     }
     private async Task PrepareModelRuntimeAsync(string id, CancellationToken token)

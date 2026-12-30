@@ -48,8 +48,9 @@ No automatic clipboard recovery or second insertion follows a Unicode attempt.
 ## 0.6.1 diagnostics
 
 `lastDelivery.clipboardStatus` and `lastRetainedDelivery.clipboardStatus` identify
-the clipboard stage, including `CaptureFailed`, staging failures, `Restored`
-and `RestorationFailed`. They contain no copied data. This distinguishes a
+the clipboard stage, including `CaptureFailed`, staging failures, `Returning`
+(an unconfirmed paste ended and the old clipboard comes back within seconds),
+`Restored` and `RestorationFailed`. They contain no copied data. This distinguishes a
 pre-paste clipboard refusal from target capture or paste readback failures.
 
 `destinationCapture.windowStable` reports whether capture proved the same native
@@ -187,6 +188,10 @@ Supported settings: `language`, `engine`, `model`, `modelIdleMinutes`, `theme`,
 export and microphone capture are intentionally outside this API. A same-user
 agent is trusted to make the requested local settings changes; this interface
 does not isolate software already running as that Windows user.
+
+Send only the settings you want to change. `device` is a position in the list of
+microphones. While the saved microphone is unplugged, sending `device` picks whatever
+is at that position now.
 
 For discovery, use `--help`, `models list` and `models info <id>`. The bounded
 `request <method> [JSON]` command exposes only the same named operations. It does

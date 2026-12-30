@@ -89,7 +89,8 @@ internal static class CompletedDraftPasteChecks
         };
         insertion.PasteTransportForTests = transport;
         await insertion.PasteAsync(target, "hello", true);
-        Check(!insertion.LastPasteConfirmed && transport.Enters == 0 && foregroundPolls == 1,
+        // Later delays only keep the unconfirmed draft on the clipboard; verification itself is over.
+        Check(!insertion.LastPasteConfirmed && transport.Enters == 0 && insertion.LastPasteReadback == PasteReadback.FocusChanged && insertion.LastPasteCaptureGaps == 0,
             "An unavailable field in a changed foreground window ends verification immediately");
         insertion.ForegroundForTests = null;
         current = target;
@@ -311,13 +312,55 @@ internal static class CompletedDraftPasteChecks
         await insertion.PasteAsync(target, "complete draft", true);
         Check(transport.Pastes == 1 && transport.Enters == 1 && paused == 0 && clicked, "Without a known page nothing changes, nothing pauses and no mouse button is read");
         insertion.ClickedForTests = null; insertion.CommandPressedAt = null; insertion.ClockForTests = null;
+
+        // A slow app reads the clipboard late, so an unconfirmed paste keeps the draft there.
+        current = target;
+        async Task<FakePaste> Held(FakePaste next, bool enter, CancellationToken token = default) { current = target; insertion.PasteTransportForTests = next; await insertion.PasteAsync(target, "complete draft", enter, token); return next; }
+        var held = await Held(new() { UnsupportedReadback = true }, false);
+        Check(held.Restores == 1 && held.WaitedAtRestore >= 2500, "An unconfirmed paste keeps the draft on the clipboard for at least 2.5 seconds");
+        var moved = new FakePaste(); moved.AfterPaste = () => current = target with { RuntimeId = [3] }; held = await Held(moved, true);
+        Check(held.Restores == 1 && held.Enters == 0 && held.WaitedAtRestore >= 2500, "A focus change right after Ctrl+V does not bring the old clipboard back early");
+        using (var escape = new CancellationTokenSource())
+        {
+            var pressed = new FakePaste(); pressed.AfterPaste = () => escape.Cancel(); held = await Held(pressed, false, escape.Token);
+            Check(held.Restores == 1 && held.WaitedAtRestore >= 2500, "Esc right after Ctrl+V does not bring the old clipboard back early");
+        }
+        held = await Held(new() { UnsupportedReadback = true }, true);
+        Check(held.Enters == 1 && held.WaitedAtEnter == 1380 && held.Restores == 1 && held.WaitedAtRestore >= 2500, "Enter in an unreadable box keeps its time, and the old clipboard comes back only later");
+        held = await Held(new(), true);
+        Check(held.Enters == 1 && held.WaitedAtRestore == 100, "A confirmed paste restores the clipboard as early as before");
+        var copied = new FakePaste { UnsupportedReadback = true }; copied.OnDelay = _ => { if (copied.Waited == 400) copied.Sequence++; }; held = await Held(copied, false);
+        Check(held.Restores == 0 && held.RestoreAttempts == 0 && held.Waited == 1200, "A copy by the owner ends the wait and stays on the clipboard");
+        // The old clipboard of an unconfirmed paste comes back later, so the paste itself is over at once.
+        var slowApp = new TaskCompletionSource();
+        var slow = new FakePaste { UnsupportedReadback = true, HeldBack = slowApp.Task };
+        var pasting = Held(slow, false);
+        Check(pasting.IsCompleted && slow.Restores == 0 && !insertion.ClipboardReturn.IsCompleted && insertion.OwnersSequence(slow.Sequence) == 1,
+            "An unconfirmed paste returns while the draft stays on the clipboard, which still counts as the owner's");
+        var following = new FakePaste();
+        var next = Held(following, false);
+        Check(!next.IsCompleted && following.Saves == 0, "The next paste waits, so it never keeps the earlier draft as the old clipboard");
+        slowApp.SetResult(); await pasting; await next;
+        Check(slow.Restores == 1 && following is { Saves: 1, Pastes: 1, Restores: 1 } && insertion.ClipboardReturn.IsCompleted, "The next paste starts once the old clipboard is back");
+        slowApp = new(); slow = new() { UnsupportedReadback = true, HeldBack = slowApp.Task };
+        pasting = Held(slow, false);
+        slow.Sequence++; slowApp.SetResult(); await pasting; await insertion.ClipboardReturn;
+        Check(slow.RestoreAttempts == 0, "A copy by the owner while the old clipboard waits stays on the clipboard");
+        var told = 0; insertion.LateRestoreFailed = () => told++;
+        var busy = new FakePaste { UnsupportedReadback = true, RestoreErrors = 3 };
+        await Held(busy, false); await insertion.ClipboardReturn;
+        Check(told == 0 && busy.Restores == 1 && !insertion.LastClipboardRestorationFailed, "An app that holds the clipboard for a moment does not cost the owner's old content");
+        await Held(new() { UnsupportedReadback = true, RestoreErrors = 100 }, false); await insertion.ClipboardReturn;
+        Check(told == 1 && insertion.LastClipboardRestorationFailed, "A restore that fails after the paste returned is still reported");
         return count;
     }
     private sealed class FakePaste : ICompletedDraftTransport
     {
         public int Saves, Pastes, Enters, Restores, RestoreErrors, RestoreAttempts, Sets, UnicodeCalls; public uint Sequence = 1;
         public uint? UnicodeAccepted;
+        public int Waited, WaitedAtEnter = -1, WaitedAtRestore = -1;
         public bool HeldEnter;
+        public Task? HeldBack;
         public string Payload = ""; public bool UnsupportedReadback, Partial, StaleValue, NewCopyAtRestore, StagePartial, RestorePartial, MaterializeOnCapture, RejectCapture;
         public string? DocumentBefore, DocumentAfter, DocumentFinal, RejectUnsupportedFormat;
         private int documentReadsAfterPaste;
@@ -329,7 +372,7 @@ internal static class CompletedDraftPasteChecks
         public uint ClipboardSequence => Sequence;
         public ClipboardChange RestoreClipboard(object? previous, uint expectedSequence)
         {
-            RestoreAttempts++;
+            RestoreAttempts++; WaitedAtRestore = Waited;
             if (expectedSequence != Sequence) throw new Exception("Stale restore sequence");
             if (NewCopyAtRestore) return new(ClipboardChangeStatus.OwnershipChanged, ++Sequence);
             if (RestorePartial) { RestorePartial = false; return new(ClipboardChangeStatus.FailedOwnedPartial, ++Sequence); }
@@ -339,11 +382,11 @@ internal static class CompletedDraftPasteChecks
         }
         public bool Paste() { Pastes++; AfterPaste?.Invoke(); return true; }
         public uint Unicode(string text) { UnicodeCalls++; Payload = text; AfterUnicode?.Invoke(); return UnicodeAccepted == uint.MaxValue ? (uint)text.Length * 2 : UnicodeAccepted ?? 0; }
-        public bool Enter() { Enters++; return true; }
+        public bool Enter() { Enters++; WaitedAtEnter = Waited; return true; }
         public bool EnterHeld => HeldEnter;
         public string? ReadText(DraftTarget target) { if (Pastes == 0 && UnicodeCalls == 0) BeforePasteRead?.Invoke(); return UnsupportedReadback ? null : Pastes == 0 && UnicodeCalls == 0 || StaleValue ? "before" : Partial ? "partial" : Payload; }
         public string? ReadDocumentText(DraftTarget target) => Pastes == 0 ? DocumentBefore
             : ++documentReadsAfterPaste == 1 ? DocumentAfter : DocumentFinal ?? DocumentAfter;
-        public Task Delay(int milliseconds) { OnDelay?.Invoke(milliseconds); return Task.CompletedTask; }
+        public Task Delay(int milliseconds) { if (Pastes > 0) Waited += milliseconds; OnDelay?.Invoke(milliseconds); return Waited > 1200 && HeldBack != null ? HeldBack : Task.CompletedTask; }
     }
 }

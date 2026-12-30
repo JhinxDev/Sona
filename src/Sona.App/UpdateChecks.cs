@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
@@ -44,7 +43,7 @@ public partial class MainWindow
         {
             using var checkTimeout = CancellationTokenSource.CreateLinkedTokenSource(updateCheckLifetime.Token);
             checkTimeout.CancelAfter(TimeSpan.FromSeconds(10));
-            using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/JhinxDev/Sona/releases?per_page=10");
+            using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/JhinxDev/Sona/releases?per_page=5");
             request.Headers.UserAgent.ParseAdd("Sona/" + AppVersion.Number);
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
             request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
@@ -92,7 +91,7 @@ public partial class MainWindow
     private void UpdateRelease_Click(object sender, RoutedEventArgs e)
     {
         if (updateReleaseUrl == null) return;
-        try { Process.Start(new ProcessStartInfo(updateReleaseUrl.AbsoluteUri) { UseShellExecute = true }); }
+        try { Windows.ShellOpen.Open(updateReleaseUrl.AbsoluteUri); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         { UpdateStatus.Text = "Could not open the release page in your browser."; }
     }

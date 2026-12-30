@@ -12,6 +12,8 @@ public static class CleanupProcessor
     {
         token.ThrowIfCancellationRequested();
         var basic = TextPipeline.Apply(original, settings);
+        // Only hesitations were said. The model has nothing to polish and could answer with a lone mark.
+        if (basic.Length == 0) return new(basic, false, "bypassed");
         var snippet = settings.Snippets.Any(s => s.Trigger.Trim().Equals(original.Trim().TrimEnd('.', '!', '?'), StringComparison.OrdinalIgnoreCase));
         if (!settings.CleanupEnabled || settings.Style == "Verbatim" || snippet) return new(basic, false, "bypassed");
         if (CleanupPolicy.SkipModel(original, settings, activeInstructions)) return new(basic, false, "already-clean");
@@ -22,7 +24,8 @@ public static class CleanupProcessor
             var output = await runModel(request, token);
             token.ThrowIfCancellationRequested();
             if (!request.TryRestore(output, out var restored)) return new(basic, false, "preserved");
-            return new(TextPipeline.Apply(restored, settings), true, "polished");
+            var polished = TextPipeline.Apply(restored, settings);
+            return polished.Length == 0 ? new(basic, false, "preserved") : new(polished, true, "polished");
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException or System.Text.Json.JsonException or InvalidOperationException)

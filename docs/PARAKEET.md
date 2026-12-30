@@ -23,14 +23,14 @@ Sona never invokes model-name downloads or the runtime's microphone command.
 
 One ResidentModel owns either Whisper or Parakeet, so a family/backend change
 releases the prior process before starting another. The existing application
-and worker jobs, cancellation, 60-second loading deadline, 90-second request
-deadline, idle expiry and Keep until quit behavior remain. Unconfirmed release
+and worker jobs, cancellation, 60-second loading deadline, request deadline
+(90 seconds plus two for every second of audio), idle expiry and Keep until quit behavior remain. Unconfirmed release
 retains ownership and blocks replacement. Input/response buffers are cleared.
 
 Long Parakeet recordings use independent requests of at most 25 seconds, split
 at quiet PCM points between 18 and 25 seconds and stitched as text. No samples
 overlap or disappear, and every generated buffer is cleared. The entire operation
-keeps one 90-second deadline and one resident worker. Short recordings remain a
+keeps one request deadline and one resident worker. Short recordings remain a
 single full-utterance request. This fixes an observed 80.88-second fixture whose
 final sentence was omitted by a single native offline request. The exact native
 tail cause is not established; smaller independent requests restored that sentence.

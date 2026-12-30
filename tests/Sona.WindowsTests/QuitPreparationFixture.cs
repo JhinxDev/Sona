@@ -24,7 +24,7 @@ internal static class QuitPreparationFixture
         var modelFault = Task.FromException(new UnauthorizedAccessException("Synthetic denied model file"));
         var cleanupFault = Task.FromException(new SecurityException("Synthetic denied cleanup file"));
         Task? quitOperation = null;
-        bool closed = false, draftPreserved = false;
+        bool closed = false, draftPreserved = false, secondTry = false;
         void Check(bool value, string label) { if (!value) throw new Exception(label); checks.Add(label); }
         var thread = new Thread(() =>
         {
@@ -70,7 +70,7 @@ internal static class QuitPreparationFixture
                     if (window?.IsVisible == true)
                     {
                         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-                        typeof(MainWindow).GetField("modelPreparation", flags)!.SetValue(window, Task.CompletedTask);
+                        secondTry = true; typeof(MainWindow).GetField("modelPreparation", flags)!.SetValue(window, Task.CompletedTask);
                         typeof(MainWindow).GetField("cleanupPreparation", flags)!.SetValue(window, Task.CompletedTask);
                         typeof(MainWindow).GetField("shutdownPending", flags)!.SetValue(window, false);
                         window.RequestQuit();
@@ -88,7 +88,8 @@ internal static class QuitPreparationFixture
         {
             try
             {
-                Check(quitOperation?.IsCompletedSuccessfully == true && closed, "Quit completes and closes after model and cleanup preparation faults");
+                // The app has shut down by now, so the last step of the quit task may never be marked as run. The closed window is the proof.
+                Check(quitOperation is { IsFaulted: false, IsCanceled: false } && closed && !secondTry, "The first Quit closes Sona after model and cleanup preparation faults");
                 Check(draftPreserved, "The editable synthetic draft remains intact through the actual Close event");
             }
             catch (Exception error) { failure = error; }

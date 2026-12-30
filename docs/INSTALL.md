@@ -53,8 +53,9 @@ table in the [README](../README.md#privacy-and-network-calls).
 ## Uninstall and updates
 
 Uninstall from **Settings → Apps → Installed apps → Sona**, or run
-`unins000.exe` in the install folder. The uninstaller removes the application and
-its Start Menu shortcuts. It deliberately leaves your profile, models and the
+`unins000.exe` in the install folder. Quit Sona first: Setup and the uninstaller
+ask you to close a running Sona. The uninstaller removes the application, its
+Start Menu shortcuts and its own "Launch at startup" entry. It deliberately leaves your profile, models and the
 engine under `%LOCALAPPDATA%\Sona` (and any legacy `%LOCALAPPDATA%\Murmur`
 profile) so a reinstall or upgrade keeps your setup. Delete those folders
 yourself to remove every trace.

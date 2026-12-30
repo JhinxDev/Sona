@@ -128,6 +128,38 @@ internal static class HistoryControlsFixture
                     using (var locked = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.Read)) await Click(pause);
                     Check(Paused(preferences) == choiceBefore && File.ReadAllBytes(settingsPath).SequenceEqual(settingsBytes) && ((TextBlock)window.FindName("HistoryResult")).Text.Contains("could not", StringComparison.OrdinalIgnoreCase), "A blocked preferences write retains the prior pause choice and reports the failure");
                     Check(windows.All(w => !w.IsVisible && !w.IsLoaded) && new[] { "recorder", "hotkeys", "activeApplication", "agentServer" }.All(name => typeof(MainWindow).GetField(name, flags)!.GetValue(window) == null), "The regression uses unshown isolated windows without microphone, hotkeys, focus observers or servers");
+
+                    // A write that failed is made again, at the next change or at Quit.
+                    Invoke("RestoreHistoryDraft", entries.Single(x => x.Id == saved.Id));
+                    const string lockedEdit = "Synthetic saved edit while the file was locked";
+                    using (new FileStream(savedPath, FileMode.Open, FileAccess.Read, FileShare.Read)) { draft.Text = lockedEdit; Invoke("RetainCurrentDraft"); }
+                    Check(HistoryStore.Load(savedPath).Single(x => x.Id == saved.Id).Draft != lockedEdit, "A locked saved-drafts file is not written");
+                    DictationSession Dictated(string text, bool locked)
+                    {
+                        var dictated = Session(text); Set("session", dictated); Invoke("Render", dictated);
+                        window.HistorySaveForTests = locked ? () => throw new IOException("Synthetic locked history") : null;
+                        Invoke("AddHistory", dictated, true); window.HistorySaveForTests = null; return dictated;
+                    }
+                    bool Written(DictationSession dictated) => HistoryStore.Load(historyPath).Any(x => x.Id == dictated.Id);
+                    DictationSession? unwritten = null;
+                    if (!retentionOff)
+                    {
+                        var first = Dictated("Synthetic dictation while history was locked", locked: true);
+                        Check(!Written(first), "A locked history is not written");
+                        var second = Dictated("Synthetic dictation after the lock", locked: false);
+                        Check(Written(first) && Written(second), "A failed history write is made again at the next change");
+                        unwritten = Dictated("Synthetic last dictation while history was locked", locked: true);
+                        Check(!Written(unwritten), "The last history write before Quit fails");
+                    }
+                    var closed = new TaskCompletionSource();
+                    window.Closed += (_, _) =>
+                    {
+                        Check(HistoryStore.Load(savedPath).Single(x => x.Id == saved.Id).Draft == lockedEdit, "Quit writes the saved draft edit that could not be written before");
+                        if (unwritten != null) Check(Written(unwritten), "Quit writes the history that could not be written before");
+                        closed.TrySetResult();
+                    };
+                    window.RequestQuit();
+                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
                 }
                 catch (Exception error) { failures.Add(error.ToString()); }
                 finally { foreach (var window in windows) window.RequestQuit(); app.Shutdown(); }

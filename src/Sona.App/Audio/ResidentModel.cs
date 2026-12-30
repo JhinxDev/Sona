@@ -55,50 +55,81 @@ internal sealed class ResidentModel
         try { await EnsureAsync(p, cancellation).ConfigureAwait(false); }
         finally { gate.Release(); }
     }
-    public async Task<string> RunAsync(byte[] wav, Preferences p, CancellationToken cancellation)
+    internal Func<CancellationToken, Task>? LoadForTests { get; set; }
+    internal Func<byte[], CancellationToken, Task<string>>? InferForTests { get; set; }
+    internal Action? ReleasedForTests { get; set; }
+    private static readonly TimeSpan PreviewLimit = TimeSpan.FromSeconds(12);
+    /// <summary>90 seconds, plus two for every second of audio. Loading the model has its own limit.</summary>
+    internal static TimeSpan InferenceLimit(int wavBytes) => TimeSpan.FromSeconds(90 + 2.0 * Math.Max(0, wavBytes - 44) / RecordingLimits.PcmBytesPerSecond);
+
+    /// <param name="previewSession">
+    /// Set for a live preview: the token of its recording. The model loads under it, and
+    /// cancelling or timing out the preview leaves the model in place for the final pass.
+    /// </param>
+    public async Task<string> RunAsync(byte[] wav, Preferences p, CancellationToken cancellation, CancellationToken? previewSession = null)
     {
+        var preview = previewSession.HasValue;
         try
         {
             await gate.WaitAsync(cancellation).ConfigureAwait(false);
             try
             {
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(90));
-                await EnsureAsync(p, deadline.Token).ConfigureAwait(false);
-                string text;
-                if (family is WorkerFamily.Parakeet or WorkerFamily.Transcribe)
+                for (var attempt = 1; ; attempt++)
                 {
-                    var parts = SpeechAudio.Plan(wav);
-                    var results = new List<string>(); var characters = 0;
-                    foreach (var part in parts)
+                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+                    try
                     {
-                        var input = parts.Count == 1 ? wav : SpeechAudio.Build(wav, part);
-                        try
-                        {
-                            var result = await InferAsync(input, p, deadline.Token).ConfigureAwait(false);
-                            characters += result.Length + (results.Count > 0 ? 1 : 0);
-                            if (characters > 24000) throw new IOException("Local speech text exceeded its limit.");
-                            if (result.Length != 0) results.Add(result);
-                        }
-                        finally { if (!ReferenceEquals(input, wav)) Array.Clear(input); }
+                        var loading = previewSession ?? cancellation;
+                        await (LoadForTests?.Invoke(loading) ?? EnsureAsync(p, loading)).ConfigureAwait(false);
+                        deadline.CancelAfter(preview ? PreviewLimit : InferenceLimit(wav.Length));
+                        var text = await TranscribeAsync(wav, p, deadline.Token).ConfigureAwait(false);
+                        lastUse = clock.GetTimestamp(); return text;
                     }
-                    text = string.Join(" ", results);
+                    catch (OperationCanceledException) when (preview) { throw; }
+                    catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or JsonException or IOException)
+                    {
+                        // A worker that died under the request gets one fresh start.
+                        var retry = !preview && attempt == 1 && !cancellation.IsCancellationRequested && WorkerCrashed(ex);
+                        await ReleaseAsync().ConfigureAwait(false);
+                        if (retry) continue;
+                        if (ex is OperationCanceledException && !cancellation.IsCancellationRequested) throw new IOException("Local transcription did not finish in time.");
+                        if (ex is HttpRequestException or JsonException) throw new IOException("Local transcription failed. Your draft was left untouched.", ex);
+                        throw;
+                    }
                 }
-                else text = await InferAsync(wav, p, deadline.Token).ConfigureAwait(false);
-                lastUse = clock.GetTimestamp(); return text;
-            }
-            catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or JsonException or IOException)
-            {
-                await ReleaseAsync().ConfigureAwait(false);
-                if (ex is OperationCanceledException && !cancellation.IsCancellationRequested) throw new IOException("Local transcription reached its 90 second limit. Try a shorter recording.");
-                if (ex is HttpRequestException or JsonException) throw new IOException("Local transcription failed. Your draft was left untouched.", ex);
-                throw;
             }
             finally { gate.Release(); }
         }
         finally { Array.Clear(wav); }
     }
+    private bool WorkerCrashed(Exception failure)
+    {
+        if (failure is HttpRequestException or HttpIOException) return true;
+        try { return worker?.Process.HasExited == true; }
+        catch (InvalidOperationException) { return false; }
+    }
+    private async Task<string> TranscribeAsync(byte[] wav, Preferences p, CancellationToken token)
+    {
+        if (family is not (WorkerFamily.Parakeet or WorkerFamily.Transcribe)) return await InferAsync(wav, p, token).ConfigureAwait(false);
+        var parts = SpeechAudio.Plan(wav);
+        var results = new List<string>(); var characters = 0;
+        foreach (var part in parts)
+        {
+            var input = parts.Count == 1 ? wav : SpeechAudio.Build(wav, part);
+            try
+            {
+                var result = await InferAsync(input, p, token).ConfigureAwait(false);
+                characters += result.Length + (results.Count > 0 ? 1 : 0);
+                if (characters > 24000) throw new IOException("Local speech text exceeded its limit.");
+                if (result.Length != 0) results.Add(result);
+            }
+            finally { if (!ReferenceEquals(input, wav)) Array.Clear(input); }
+        }
+        return string.Join(" ", results);
+    }
     private async Task<string> InferAsync(byte[] wav, Preferences p, CancellationToken token)
     {
+        if (InferForTests != null) return await InferForTests(wav, token).ConfigureAwait(false);
         using var body = new MultipartFormDataContent();
         body.Add(new ByteArrayContent(wav), "file", "dictation.wav");
         body.Add(new StringContent(p.Language), "language");
@@ -318,6 +349,7 @@ internal sealed class ResidentModel
     }
     private async Task ReleaseAsync()
     {
+        ReleasedForTests?.Invoke();
         Volatile.Write(ref cleanupPending, true);
         var prior = worker;
         if (prior != null) prior.Dispose();

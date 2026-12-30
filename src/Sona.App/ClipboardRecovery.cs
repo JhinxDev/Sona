@@ -6,7 +6,10 @@ namespace Sona.App;
 public partial class MainWindow
 {
     internal Func<uint>? ClipboardSequenceForTests { get; set; }
-    private uint ClipboardSequence() => arguments.Contains("--test-ui") ? ClipboardSequenceForTests?.Invoke() ?? 0 : GetClipboardSequenceNumber();
+    private uint ClipboardSequence() => insertion.OwnersSequence(arguments.Contains("--test-ui") ? ClipboardSequenceForTests?.Invoke() ?? 0 : GetClipboardSequenceNumber());
+    // Waits until the old clipboard of an unconfirmed paste is back. A number read before that paste
+    // is then replaced by the one the restore produced, if the clipboard still has that one.
+    private async Task<uint> ClipboardBackAsync(uint expected) { await Task.WhenAny(insertion.ClipboardReturn); return OwnersClipboard(expected) is var back && back == ClipboardSequence() ? back : expected; }
     private void CopyText(string text)
     {
         if (arguments.Contains("--test-ui") && ClipboardForTests != null) ClipboardForTests(text);
