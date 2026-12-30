@@ -70,13 +70,14 @@ struct AgentHandler {
         ]
         // The kind of result only, never the text.
         if case .finished(let outcome) = model.phase {
-            result["lastResult"] = .string(switch outcome {
+            let text = switch outcome {
             case .pasted: "pasted"
             case .copied(let reason): "copied:\(reason.rawValue)"
             case .kept: "kept"
             case .nothingHeard: "nothingHeard"
             case .failed: "failed"
-            })
+            }
+            result["lastResult"] = .string(text)
         }
         return .object(result)
     }
