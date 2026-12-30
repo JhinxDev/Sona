@@ -68,11 +68,18 @@ function Wait-SonaOwnedStartup([scriptblock]$ReadReply,[scriptblock]$IsExactProc
     }
     throw 'Owned startup did not become idle within its bound; preserve recovery.'
 }
+# Versions before 0.10.0 name the range in this text. Newer ones only show the numbers, so
+# the range and the search box have to be read as well.
+function Read-SonaTransferCountText([string]$Text,[string]$Range,[string]$Search){
+    if($Text -match '^(\d+) recent records? in All recent history\. (\d+) saved'){return @{Recent=[int]$Matches[1];Saved=[int]$Matches[2]}}
+    if($Range -ceq 'All recent' -and !$Search -and $Text -match '^(\d+) recent(?:, (\d+) saved)?$'){return @{Recent=[int]$Matches[1];Saved=[int]$Matches[2]}}
+    throw 'Use unfiltered All recent history before a session transfer.'
+}
 function Get-SonaTransferCount($Window){
     Use-SonaControl $Window 'HistoryTab' Select
-    $text=(Get-SonaTransferField $Window 'HistoryCountPreview').Current.Name
-    if($text -notmatch '^(\d+) recent records? in All recent history\. (\d+) saved'){throw 'Use unfiltered All recent history before a session transfer.'}
-    return @{Recent=[int]$Matches[1];Saved=[int]$Matches[2]}
+    $range=@((Get-SonaTransferField $Window 'HistoryRange').GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern).Current.GetSelection())
+    $search=(Get-SonaTransferField $Window 'HistorySearch').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value
+    return Read-SonaTransferCountText (Get-SonaTransferField $Window 'HistoryCountPreview').Current.Name $(if($range.Count -eq 1){$range[0].Current.Name}) $search
 }
 # Only the bounded wait following our own native Save may observe temporary busy.
 # Normal preflight and ordinary session checks still reject every known busy state.

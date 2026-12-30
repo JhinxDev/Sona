@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Changing versions with `tools/upgrade.ps1`**: the tool reads the shorter History counter of 0.10.0. Before, it installed 0.10.0 but stopped at its last step and left the temporary History copy on disk. The Windows installer was not affected.
+
 ## 0.10.0 - Sona for the Mac, and a Windows check-up
 
 - **Sona for the Mac** (new):

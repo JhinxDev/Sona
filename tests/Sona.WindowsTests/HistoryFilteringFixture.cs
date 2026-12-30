@@ -56,6 +56,10 @@ internal static class HistoryFilteringFixture
                     var draft = (TextBox)window.FindName("Draft"); var original = (TextBox)window.FindName("Original"); draft.Text = "Current editable draft stays exactly here."; original.Text = "Current original stays exactly here.";
                     void Choose(string tag) { range!.SelectedItem = range.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, tag)); Invoke("RefreshHistory"); window.UpdateLayout(); }
                     int RecentVisible() => history.Items.OfType<HistoryItem>().Count(item => !item.Saved);
+                    // tools/session-history-transfer.ps1 reads these three controls when it changes versions.
+                    Choose("All");
+                    Check(System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement((TextBlock)window.FindName("HistoryCountPreview")).GetName() == "7 recent, 1 saved"
+                        && (string)((ComboBoxItem)range!.SelectedItem).Content == "All recent" && search.Text == "", "The updater finds the History numbers, the range and the search in the words it knows");
                     Choose("Today");
                     Check(RecentVisible() == 2 && history.Items.OfType<HistoryItem>().Count(item => item.Saved) == 1, "Today shows two local-day recent rows plus the separate preserved saved draft");
                     var view = CollectionViewSource.GetDefaultView(history.ItemsSource);
