@@ -380,13 +380,38 @@ public partial class MainWindow
             Filter = "Audio files (*.wav;*.mp3;*.m4a;*.flac;*.wma;*.aac;*.mp4)|*.wav;*.mp3;*.m4a;*.flac;*.wma;*.aac;*.mp4|WAV audio (*.wav)|*.wav|All files (*.*)|*.*",
             Multiselect = false
         };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(this) == true) _ = TranscribeFileAsync(dialog.FileName);
+    }
+    private static string? DroppedFile(DragEventArgs e) => e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files ? files[0] : null;
+    private void File_DragOver(object sender, DragEventArgs e)
+    {
+        var accepted = DroppedFile(e) != null && !SettingsBusy;
+        e.Effects = accepted ? DragDropEffects.Copy : DragDropEffects.None;
+        FileDrop.SetResourceReference(Border.BorderBrushProperty, accepted ? "Accent" : "MaterialEdge");
+        e.Handled = true;
+    }
+    private void File_DragLeave(object sender, DragEventArgs e) => FileDrop.SetResourceReference(Border.BorderBrushProperty, "MaterialEdge");
+    private void File_Drop(object sender, DragEventArgs e)
+    {
+        File_DragLeave(sender, e);
+        e.Handled = true;
+        if (DroppedFile(e) is { } path) _ = TranscribeFileAsync(path);
+        else FileResult.Text = "Drop one audio file at a time.";
+    }
+    private async Task TranscribeFileAsync(string path)
+    {
+        if (SettingsBusy) { FileResult.Text = "Finish or cancel the current dictation first."; return; }
+        ChooseFileButton.IsEnabled = false; FileResult.Text = "Reading the file…";
         try
         {
-            _ = Sona.App.Audio.AudioFileDecoder.DecodeTo16kMonoWav(dialog.FileName);
-            Pages.SelectedIndex = 0; operation = ReplayAsync(dialog.FileName);
+            // Off the window's thread: a long recording takes a moment to read.
+            await Task.Run(() => _ = Sona.App.Audio.AudioFileDecoder.DecodeTo16kMonoWav(path));
+            if (SettingsBusy) { FileResult.Text = "Finish or cancel the current dictation first."; return; }
+            FileResult.Text = "";
+            Pages.SelectedIndex = 0; operation = ReplayAsync(path);
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or FormatException or NAudio.MmException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or FormatException or NAudio.MmException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         { FileResult.Text = ex.Message; }
+        finally { ChooseFileButton.IsEnabled = true; }
     }
 }

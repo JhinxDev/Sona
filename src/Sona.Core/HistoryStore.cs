@@ -4,8 +4,9 @@ namespace Sona.Core;
 
 public sealed record HistoryItem(Guid Id, DateTimeOffset CreatedAt, string Original, string Draft, bool Inserted = false, bool Saved = false, string? Generated = null)
 {
-    [JsonIgnore] public string SavedLabel => Saved ? "Saved on this device" : "Recent dictation";
-    [JsonIgnore] public string TimeLabel => CreatedAt.ToLocalTime().ToString("MMM d · HH:mm");
+    // Recent dictations stand under their day. Saved drafts stand together, so they show the day.
+    [JsonIgnore] public string TimeLabel => CreatedAt.ToLocalTime().ToString(Saved ? "MMM d" : "HH:mm");
+    [JsonIgnore] public string FullTimeLabel => CreatedAt.ToLocalTime().ToString("dddd, MMMM d, yyyy, HH:mm");
     [JsonIgnore] public string Preview => Draft.Length > 240 ? Draft[..240] + "…" : Draft;
 }
 

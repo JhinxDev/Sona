@@ -71,6 +71,7 @@ public partial class MainWindow : Window
         preferencesPath = Path.Combine(AppPaths.DataRoot, "preferences.json");
         preferencesLoad = Preferences.LoadWithStatus(preferencesPath); preferences = preferencesLoad.Value;
         InitializeComponent();
+        FitToScreen();
         CommandBindings.Add(new System.Windows.Input.CommandBinding(RepositoryLinks.Open, OpenRepository));
         escape = new EscapeGuard(RequestCancel);
         if (arguments.Contains("--test-ui")) { overlay.SuppressNativeDisplayForTests = true; ShowActivated = false; WindowStartupLocation = WindowStartupLocation.Manual; Left = -16000; Top = -16000; RecordButton.IsEnabled = false; StartWithWindows.IsEnabled = false; if (arguments.Contains("--compact")) { Width = 740; Height = 530; } }
@@ -83,7 +84,7 @@ public partial class MainWindow : Window
         LiveTranscription.IsChecked = preferences.LiveTranscription; AutoInsert.IsChecked = preferences.AutoInsert; InsertOnReturn.IsChecked = preferences.InsertOnReturn; CopyToClipboard.IsChecked = preferences.CopyToClipboard; CopyOnInsertionFailure.IsChecked = preferences.CopyOnInsertionFailure; CheckUpdates.IsChecked = preferences.CheckForUpdates; CloseToTray.IsChecked = preferences.CloseToTray; StartWithWindows.IsChecked = preferences.Startup;
         ShortcutMode.SelectedIndex = preferences.ShortcutMode == "Toggle" ? 1 : 0; KeepHistory.IsChecked = preferences.KeepHistory;
         shortcutToggleMode = preferences.ShortcutMode == "Toggle" ? 1 : 0; LoadHistory();
-        ModelStatus.Text = transcriber.Available ? "Installed local runtime is ready." : "Run setup-runtime.ps1 to install the local runtime.";
+        ModelStatus.Text = transcriber.Available ? "The Whisper engine is installed." : "Whisper needs its speech engine. Run the Sona installer again and tick Whisper CPU speech engine, or use Parakeet.";
         RefreshDevices();
         RefreshEditors(); RestoreTransferredDraft();
         RefreshModelCards();
@@ -585,6 +586,13 @@ public partial class MainWindow : Window
         });
     }
     public void ReportError(string detail) { Cancel(); Status.Text = "Something needs attention"; StatusDetail.Text = detail; }
+    // On a small screen or with large scaling, the default size would reach under the taskbar.
+    private void FitToScreen()
+    {
+        var area = SystemParameters.WorkArea;
+        MinWidth = Math.Min(MinWidth, area.Width); MinHeight = Math.Min(MinHeight, area.Height);
+        Width = Math.Min(Width, area.Width); Height = Math.Min(Height, area.Height);
+    }
     private void UpdateDraftButtons()
     {
         var hasDraft = !string.IsNullOrWhiteSpace(Draft?.Text);
@@ -594,6 +602,9 @@ public partial class MainWindow : Window
         if (OriginalButton != null) OriginalButton.IsEnabled = hasDifferentOriginal;
         if (RePolishButton != null) RePolishButton.IsEnabled = !SettingsBusy && hasAnyText;
         if (ClearDraftButton != null) ClearDraftButton.IsEnabled = hasAnyText;
+        if (SaveDraftButton != null) SaveDraftButton.IsEnabled = hasDraft;
+        if (ExportDraftButton != null) ExportDraftButton.IsEnabled = hasDraft;
+        if (ReviewCorrectionsButton != null) ReviewCorrectionsButton.IsEnabled = hasDraft && !string.IsNullOrEmpty(Original?.Text);
     }
     private void Render(DictationSession current) { reviewBaseline = CleanedSuggestion.Text.Length > 0 ? CleanedSuggestion.Text : current.Draft; CorrectionSuggestions.ItemsSource = null; rendering = true; Original.Text = current.Original; Draft.Text = current.Draft; rendering = false; UpdateDraftButtons(); UpdateDraftStats(); }
     private void Record_Click(object sender, RoutedEventArgs e) { if (session?.State == SessionState.Recording) StartStop(); else operation = BeginRecordingAsync(); }

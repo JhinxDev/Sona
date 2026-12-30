@@ -67,6 +67,7 @@ internal static class PageGallery
                     {
                         var tab = pages.Items.OfType<TabItem>().Single(item => System.Windows.Automation.AutomationProperties.GetAutomationId(item) == id);
                         tab.IsSelected = true;
+                        if (id == "HistoryTab") ((System.Windows.Controls.ListBox)window.FindName("History")).SelectedIndex = 0; // Shows the actions of a row.
                         if (id != "SettingsTab") { await Capture(id); continue; }
                         foreach (var section in Sections)
                         {
