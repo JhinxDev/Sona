@@ -14,7 +14,7 @@ public enum PreferencesFile {
             preferences.normalize()
             return (preferences, .loaded)
         } catch {
-            return (Preferences(), FileGate.isMissing(error) ? .missing : .unavailable)
+            return (Preferences(), FileGate.isMissing(error, at: url) ? .missing : .unavailable)
         }
     }
 

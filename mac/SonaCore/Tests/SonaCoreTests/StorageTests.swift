@@ -10,7 +10,9 @@ import Testing
         #expect(preferences.autoPaste && preferences.restoreClipboard && preferences.soundEffects)
         #expect(preferences.microphoneID == nil && !preferences.keepHistory && !preferences.checkForUpdates)
         #expect(preferences.appearance == .system && !preferences.onboardingDone)
-        #expect(preferences.vocabulary.isEmpty && preferences.snippets.isEmpty)
+        #expect(preferences.vocabulary.map(\.spoken) == ["codex", "jhinx", "github", "power shell"])
+        #expect(preferences.vocabulary.map(\.written) == ["Codex", "Jhinx", "GitHub", "PowerShell"])
+        #expect(preferences.snippets.isEmpty)
         #expect(ShortcutKey.controlShiftSpace.rawValue == "controlShiftSpace")
     }
 
@@ -104,6 +106,19 @@ import Testing
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
             #expect(PreferencesFile.load(from: url).status == .unavailable)
             #expect(throws: StorageError.preferencesPreserved) { try PreferencesFile.save(Preferences(), to: url) }
+        }
+    }
+
+    @Test(.enabled(if: canMakeLinks, "This account may not create links."))
+    func aLinkThatLeadsNowhereIsNotTakenForMissing() throws {
+        try withTemporaryDirectory { directory in
+            let url = directory.appendingPathComponent("preferences.json")
+            let target = directory.appendingPathComponent("elsewhere.json")
+            try FileManager.default.createSymbolicLink(at: url, withDestinationURL: target)
+            #expect(PreferencesFile.load(from: url).status == .unavailable)
+            #expect(throws: StorageError.preferencesPreserved) { try PreferencesFile.save(Preferences(), to: url) }
+            #expect(try FileManager.default.destinationOfSymbolicLink(atPath: url.path).hasSuffix("elsewhere.json"))
+            #expect(!FileManager.default.fileExists(atPath: target.path))
         }
     }
 
@@ -269,5 +284,63 @@ import Testing
         #expect(HistoryStore.search(items, query: "ÉTÉ") == [items[1]])
         #expect(HistoryStore.search(items, query: "absent").isEmpty)
         #expect(HistoryStore.search(items, query: "   ") == items)
+    }
+}
+
+/// The never-overwrite rule itself. macOS says "no such file" for things that are there, such as a
+/// folder opened as a file, so these cases use that error by hand on every system.
+@Suite struct FileGateTests {
+    private let noSuchFile: any Error = CocoaError(.fileReadNoSuchFile)
+    private let data = Data("new".utf8)
+
+    @Test func theErrorAloneDoesNotProveAFileIsMissing() throws {
+        try withTemporaryDirectory { directory in
+            let file = directory.appendingPathComponent("file.json")
+            try Data("old".utf8).write(to: file)
+            #expect(!FileGate.isMissing(noSuchFile, at: file))
+            #expect(!FileGate.isMissing(noSuchFile, at: directory))
+            #expect(FileGate.isMissing(noSuchFile, at: directory.appendingPathComponent("absent.json")))
+            #expect(!FileGate.isMissing(CocoaError(.fileReadNoPermission), at: directory.appendingPathComponent("absent.json")))
+        }
+    }
+
+    @Test func somethingThereIsNotReplacedAfterSuchAnError() throws {
+        try withTemporaryDirectory { directory in
+            let url = directory.appendingPathComponent("file.json")
+            try Data("old".utf8).write(to: url)
+            let gate = FileGate()
+            #expect(throws: StorageError.historyPreserved) {
+                try gate.replace(url, with: data, refusal: .historyPreserved) { throw noSuchFile }
+            }
+            #expect(try Data(contentsOf: url) == Data("old".utf8))
+        }
+    }
+
+    @Test func somethingThereStaysHeldAfterSuchAnErrorOnReading() throws {
+        try withTemporaryDirectory { directory in
+            let url = directory.appendingPathComponent("file.json")
+            try Data("old".utf8).write(to: url)
+            let gate = FileGate()
+            #expect(throws: (any Error).self) { try gate.read(url) { () -> Int in throw noSuchFile } }
+            #expect(throws: StorageError.historyPreserved) {
+                try gate.replace(url, with: data, refusal: .historyPreserved) {}
+            }
+            #expect(try Data(contentsOf: url) == Data("old".utf8))
+        }
+    }
+
+    @Test func aFailedWriteIsNotHeldAgainstTheFile() throws {
+        try withTemporaryDirectory { directory in
+            // A folder in the way makes the write itself fail after the check has passed.
+            let url = directory.appendingPathComponent("file.json")
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+            let gate = FileGate()
+            var failure: (any Error)?
+            do { try gate.replace(url, with: data, refusal: .historyPreserved) {} } catch { failure = error }
+            #expect(failure != nil && !(failure is StorageError), "got \(String(describing: failure))")
+            try FileManager.default.removeItem(at: url)
+            try gate.replace(url, with: data, refusal: .historyPreserved) {}
+            #expect(try Data(contentsOf: url) == data)
+        }
     }
 }

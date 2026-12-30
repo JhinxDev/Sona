@@ -44,6 +44,16 @@ public enum VocabularyRules {
         return result
     }
 
+    /// "don" must not rewrite "don't", nor "it" the start of "it's". A longer word keeps its
+    /// possessive, so "jhinx's" is still corrected. `end` is where the match stops.
+    static func splitsContraction(_ units: [UInt16], at end: Int) -> Bool {
+        guard end + 1 < units.count, units[end].isOne(of: "'’"), units[end + 1].isDotNetLetter else { return false }
+        if units[end + 1].isOne(of: "tT"), end + 2 == units.count || !units[end + 2].isDotNetLetterOrDigit { return true }
+        var start = end
+        while start > 0, units[start - 1].isDotNetLetterOrDigit { start -= 1 }
+        return end - start == 1 || end - start == 2
+    }
+
     public static func format(_ vocabulary: [Replacement]) -> String {
         vocabulary
             .map { $0.spoken == $0.written ? $0.spoken : "\($0.spoken) = \($0.written)" }

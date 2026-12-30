@@ -43,7 +43,7 @@ public enum HistoryStore {
     public static func load(from url: URL) throws -> [HistoryItem] {
         do {
             return try gate.read(url) { try read(url) }
-        } catch where FileGate.isMissing(error) {
+        } catch where FileGate.isMissing(error, at: url) {
             return []
         }
     }

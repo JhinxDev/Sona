@@ -32,20 +32,20 @@
     "expected": "The umbrella from the museum is under the drum."
   },
   {
-    "name": "uppercase fillers",
+    "name": "all-capital UM stays and other fillers go",
     "style": "clean",
     "vocabulary": [],
     "snippets": [],
     "input": "UM we are ready. Uh, mostly.",
-    "expected": "we are ready. mostly."
+    "expected": "UM we are ready. mostly."
   },
   {
-    "name": "only fillers leaves the punctuation",
+    "name": "only fillers give nothing",
     "style": "clean",
     "vocabulary": [],
     "snippets": [],
     "input": "Um, uh.",
-    "expected": "."
+    "expected": ""
   },
   {
     "name": "empty transcript",
@@ -154,7 +154,7 @@
     "expected": ".NET rocks"
   },
   {
-    "name": "under review: the space before a word starting with a dot is removed",
+    "name": "the space before a word starting with a dot stays",
     "style": "clean",
     "vocabulary": [
       {
@@ -164,7 +164,7 @@
     ],
     "snippets": [],
     "input": "we use .net daily",
-    "expected": "we use.NET daily"
+    "expected": "we use .NET daily"
   },
   {
     "name": "vocabulary written text is literal",
@@ -267,7 +267,7 @@
     "vocabulary": [],
     "snippets": [],
     "input": "Hello   world ,  this  is   fine .",
-    "expected": "Hello world, this is fine."
+    "expected": "Hello world , this is fine ."
   },
   {
     "name": "leading and trailing commas",
@@ -278,12 +278,12 @@
     "expected": "so anyway, we left"
   },
   {
-    "name": "french spacing before punctuation is removed",
+    "name": "french spacing before punctuation stays",
     "style": "clean",
     "vocabulary": [],
     "snippets": [],
     "input": "Tu viens demain ? Oui , bien sûr !",
-    "expected": "Tu viens demain? Oui, bien sûr!"
+    "expected": "Tu viens demain ? Oui , bien sûr !"
   },
   {
     "name": "exact snippet with trailing period",
@@ -486,12 +486,12 @@
     "expected": "Bonjour à tous.\n\nMerci pour votre message.\nÀ bientôt."
   },
   {
-    "name": "under review: line command inside ordinary words",
+    "name": "a new line of shoes stays ordinary words",
     "style": "clean",
     "vocabulary": [],
     "snippets": [],
     "input": "We launched a new line of shoes.",
-    "expected": "We launched a\nof shoes."
+    "expected": "We launched a new line of shoes."
   },
   {
     "name": "code span stays exact",
@@ -533,7 +533,7 @@
     ],
     "snippets": [],
     "input": "um open https://example.com/um/github?q=a , then github",
-    "expected": "open https://example.com/um/github?q=a, then GitHub"
+    "expected": "open https://example.com/um/github?q=a , then GitHub"
   },
   {
     "name": "file path stays exact",
@@ -541,7 +541,7 @@
     "vocabulary": [],
     "snippets": [],
     "input": "Edit src/app/um.ts , uh, then save C:\\temp\\um.txt .",
-    "expected": "Edit src/app/um.ts, then save C:\\temp\\um.txt."
+    "expected": "Edit src/app/um.ts , then save C:\\temp\\um.txt ."
   },
   {
     "name": "function call and file name stay exact",
@@ -549,7 +549,7 @@
     "vocabulary": [],
     "snippets": [],
     "input": "Call get_user_name(um, id) and check config.json , please.",
-    "expected": "Call get_user_name(id) and check config.json, please."
+    "expected": "Call get_user_name(id) and check config.json , please."
   },
   {
     "name": "email address keeps its dotted parts",
@@ -565,7 +565,7 @@
     "vocabulary": [],
     "snippets": [],
     "input": "The width is 19.41 millimeters , not 19.4 .",
-    "expected": "The width is 19.41 millimeters, not 19.4."
+    "expected": "The width is 19.41 millimeters , not 19.4 ."
   },
   {
     "name": "explicit correction",
@@ -608,12 +608,12 @@
     "expected": "Meet at three, no, at four."
   },
   {
-    "name": "under review: correction inside a sentence",
+    "name": "a correction named inside a sentence stays",
     "style": "clean",
     "vocabulary": [],
     "snippets": [],
     "input": "Tell him the correction: it is due Friday.",
-    "expected": "it is due Friday."
+    "expected": "Tell him the correction: it is due Friday."
   },
   {
     "name": "french fillers",
@@ -638,7 +638,7 @@
     ],
     "snippets": [],
     "input": "euh envoie le fichier à marie par next cloud avant midi .",
-    "expected": "envoie le fichier à Marie par Nextcloud avant midi."
+    "expected": "envoie le fichier à Marie par Nextcloud avant midi ."
   },
   {
     "name": "long english prose gains paragraphs",

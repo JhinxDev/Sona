@@ -29,7 +29,7 @@ final class FileGate: @unchecked Sendable {
             held.remove(key(url))
             return value
         } catch {
-            if Self.isMissing(error) { held.remove(key(url)) } else { held.insert(key(url)) }
+            if Self.isMissing(error, at: url) { held.remove(key(url)) } else { held.insert(key(url)) }
             throw error
         }
     }
@@ -41,8 +41,8 @@ final class FileGate: @unchecked Sendable {
         defer { lock.unlock() }
         if held.contains(key(url)) { throw refusal }
         do {
-            _ = verify
-        } catch where Self.isMissing(error) {
+            try verify()
+        } catch where Self.isMissing(error, at: url) {
             // Nothing to preserve.
         } catch {
             held.insert(key(url))
@@ -55,10 +55,31 @@ final class FileGate: @unchecked Sendable {
     // The default Mac volume ignores case. Holding too much on other volumes is harmless.
     private func key(_ url: URL) -> String { url.standardizedFileURL.path.lowercased() }
 
-    static func isMissing(_ error: any Error) -> Bool {
+    /// True only when the error says there is no such file and nothing is at the path. The error alone
+    /// is not proof: macOS reports opening a folder that way, and a link that leads nowhere is still
+    /// something to keep.
+    static func isMissing(_ error: any Error, at url: URL) -> Bool {
+        guard saysNoSuchFile(error) else { return false }
+        do {
+            // Describes a link itself, not where it leads.
+            _ = try FileManager.default.attributesOfItem(atPath: url.path)
+            return false
+        } catch {
+            return saysNoSuchFile(error)
+        }
+    }
+
+    /// Foundation reports "no such file" under more than one code.
+    private static func saysNoSuchFile(_ error: any Error) -> Bool {
         let error = error as NSError
-        return error.domain == NSCocoaErrorDomain
-            && (error.code == CocoaError.Code.fileReadNoSuchFile.rawValue || error.code == CocoaError.Code.fileNoSuchFile.rawValue)
+        switch error.domain {
+        case NSCocoaErrorDomain:
+            return error.code == CocoaError.Code.fileReadNoSuchFile.rawValue || error.code == CocoaError.Code.fileNoSuchFile.rawValue
+        case NSPOSIXErrorDomain:
+            return error.code == Int(ENOENT)
+        default:
+            return false
+        }
     }
 
     /// At most `limit + 1` bytes, so an oversized file is recognised without loading all of it.

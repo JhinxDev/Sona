@@ -9,12 +9,12 @@ public enum TextStats {
         var count = 0
         var inWord = false
         for index in units.indices {
-            if isLetterOrDigit(units[index]) {
+            if units[index].isDotNetLetterOrDigit {
                 if !inWord {
                     count += 1
                     inWord = true
                 }
-            } else if !(inWord && isJoiner(units[index]) && index + 1 < units.count && isLetterOrDigit(units[index + 1])) {
+            } else if !(inWord && isJoiner(units[index]) && index + 1 < units.count && units[index + 1].isDotNetLetterOrDigit) {
                 inWord = false
             }
         }
@@ -26,16 +26,7 @@ public enum TextStats {
         return words == 1 ? "1 word" : "\(words) words"
     }
 
-    private static func isLetterOrDigit(_ unit: UInt16) -> Bool {
-        guard let scalar = Unicode.Scalar(unit) else { return false }
-        switch scalar.properties.generalCategory {
-        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber: return true
-        default: return false
-        }
-    }
-
     private static func isJoiner(_ unit: UInt16) -> Bool {
-        // ' ’ - _ .
-        unit == 0x27 || unit == 0x2019 || unit == 0x2D || unit == 0x5F || unit == 0x2E
+        unit.isOne(of: "'’-_.")
     }
 }

@@ -84,7 +84,29 @@ enum SharedRules {
         preferences.vocabulary = [Replacement(spoken: "github", written: "GitHub")]
         // A decomposed "é" and two surrogate pairs ahead of the match.
         let input = "👩‍💻 e\u{301}crit sur github 🎉, um, voilà ."
-        #expect(TextPipeline.apply(input, preferences: preferences).isExactly("👩‍💻 e\u{301}crit sur GitHub 🎉, voilà."))
+        #expect(TextPipeline.apply(input, preferences: preferences).isExactly("👩‍💻 e\u{301}crit sur GitHub 🎉, voilà ."))
+    }
+
+    // The Windows app does this with a look-behind that ICU cannot run, so the Mac has its own code.
+    @Test(arguments: [
+        ("add a new line", "add a new line"),
+        ("add the \u{201C}new line\u{201D}", "add the \u{201C}new line\u{201D}"),
+        ("Ajoute une « nouvelle ligne »", "Ajoute une « nouvelle ligne »"),
+        ("Apple\u{2019}s New Line, today", "Apple\u{2019}s New Line, today"),
+        ("area new line done", "area\ndone"),
+        ("a new line then new line then more", "a new line then\nthen more")
+    ])
+    func commandsAfterADeterminerStayWords(input: String, expected: String) {
+        var preferences = Preferences()
+        preferences.style = .notes
+        #expect(TextPipeline.apply(input, preferences: preferences).isExactly(expected))
+    }
+
+    @Test func theFrenchSpaceFollowsTheChosenLanguage() {
+        var preferences = Preferences()
+        #expect(TextPipeline.apply("Alors um ?", preferences: preferences) == "Alors?")
+        preferences.language = "fr"
+        #expect(TextPipeline.apply("Alors um ?", preferences: preferences) == "Alors ?")
     }
 
     @Test func vocabularyIsReadAgainAfterAChange() {

@@ -55,7 +55,11 @@ public struct Preferences: Codable, Sendable, Equatable {
     public var checkForUpdates: Bool = false
     public var appearance: AppearanceChoice = .system
     public var onboardingDone: Bool = false
-    public var vocabulary: [Replacement] = []
+    // The same starting list as the Windows app.
+    public var vocabulary: [Replacement] = [
+        Replacement(spoken: "codex", written: "Codex"), Replacement(spoken: "jhinx", written: "Jhinx"),
+        Replacement(spoken: "github", written: "GitHub"), Replacement(spoken: "power shell", written: "PowerShell")
+    ]
     public var snippets: [Snippet] = []
 
     static let idleMinutesRange = 0...240

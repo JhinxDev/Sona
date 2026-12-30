@@ -114,8 +114,10 @@ public enum AgentSettings {
 
     private static func choice<Choice>(_ value: JSONValue, _ name: String) throws -> Choice
     where Choice: RawRepresentable & CaseIterable, Choice.RawValue == String {
-        let text = try text(value, name, from: Choice.allCases.map(\.rawValue))
-        guard let choice = Choice(rawValue: text) else { throw Problem.unknownSetting(name) }
+        guard let choice = value.stringValue.flatMap(Choice.init(rawValue:)) else {
+            let allowed = Choice.allCases.map(\.rawValue).joined(separator: ", ")
+            throw Problem.wrongValue(setting: name, expected: "one of \(allowed)")
+        }
         return choice
     }
 }

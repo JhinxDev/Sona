@@ -31,6 +31,18 @@ struct TextPattern: Sendable {
 
     func isMatch(_ text: String) -> Bool { firstMatch(text) != nil }
 
+    /// The first match from `start` on. As in .NET, look-behinds still see what comes before it.
+    func firstMatch(_ text: String, from start: Int) -> NSTextCheckingResult? {
+        regex.firstMatch(in: text, options: .withTransparentBounds,
+                         range: NSRange(location: start, length: text.utf16.count - start))
+    }
+
+    /// A match that starts exactly at `start`, as .NET's `\G` asks.
+    func match(_ text: String, at start: Int) -> NSTextCheckingResult? {
+        regex.firstMatch(in: text, options: [.anchored, .withTransparentBounds],
+                         range: NSRange(location: start, length: text.utf16.count - start))
+    }
+
     func replacing(_ text: String, _ transform: (NSTextCheckingResult, NSString) -> String) -> String {
         let found = matches(text)
         guard !found.isEmpty else { return text }

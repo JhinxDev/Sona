@@ -13,3 +13,15 @@ extension String {
     /// Swift treats composed and decomposed accents as equal; the shared rules must not.
     func isExactly(_ other: String) -> Bool { unicodeScalars.elementsEqual(other.unicodeScalars) }
 }
+
+/// Windows lets only some accounts create symbolic links.
+let canMakeLinks: Bool = {
+    let link = FileManager.default.temporaryDirectory.appendingPathComponent("sonacore-link-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: link) }
+    do {
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: link.appendingPathExtension("target"))
+        return true
+    } catch {
+        return false
+    }
+}()

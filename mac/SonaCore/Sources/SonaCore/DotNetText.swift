@@ -12,6 +12,34 @@ extension Unicode.Scalar {
         default: false
         }
     }
+
+    /// .NET `char.IsPunctuation`, which sees only one code unit: nothing above U+FFFF counts.
+    var isDotNetPunctuation: Bool {
+        guard value <= 0xFFFF else { return false }
+        switch properties.generalCategory {
+        case .connectorPunctuation, .dashPunctuation, .openPunctuation, .closePunctuation, .initialPunctuation,
+             .finalPunctuation, .otherPunctuation: return true
+        default: return false
+        }
+    }
+}
+
+// The .NET `char` tests work on one UTF-16 code unit. A surrogate half is none of these.
+extension UInt16 {
+    /// .NET `char.IsLetter`.
+    var isDotNetLetter: Bool {
+        switch Unicode.Scalar(self)?.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter: true
+        default: false
+        }
+    }
+
+    /// .NET `char.IsLetterOrDigit`.
+    var isDotNetLetterOrDigit: Bool {
+        isDotNetLetter || Unicode.Scalar(self)?.properties.generalCategory == .decimalNumber
+    }
+
+    func isOne(of characters: String) -> Bool { characters.utf16.contains(self) }
 }
 
 extension String {
