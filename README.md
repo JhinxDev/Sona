@@ -80,31 +80,33 @@ There is no Linux build.
 
 ## The app
 
-![Sona 0.7.0 Home with an editable draft, word count, original transcript expander and export actions](docs/images/home-070.png)
+![Home on Windows with a finished draft, a word count and the actions Copy, Save and Export](docs/images/windows-home.png)
 
-Home keeps both your edited draft and original transcript ready to copy,
-save locally, teach corrections from, or export as Markdown, plain text or JSON.
-Captures in this repository use isolated profiles with synthetic text and no live
-microphone.
+Home keeps your draft and the original transcript, ready to edit, copy, save, export
+or use to teach Sona a spelling. If recognition fails, **Try again** appears here and the
+recording is not lost.
 
-![Sona 0.7.0 Modes page with recent app quick-pick chips and per-app rules](docs/images/modes-070.png)
+![Home on a Mac after a dictation](docs/images/mac-home.png)
 
-Per-app rules combine a draft style with a cleanup tone for a captured app, with
-recent foreground app chips for one-click rule creation. Voice, audio and
-transcripts stay on this PC.
+The Mac app follows the Mac's own light and dark look.
 
 <details>
-<summary>More 0.7.0 interface captures</summary>
+<summary>More pictures</summary>
 
-![History grouped by local day with Copy, Open draft, Delete draft and Markdown export](docs/images/history-070.png)
+![History on Windows, grouped by day, with saved drafts at the top](docs/images/windows-history.png)
 
-![Settings About and content-free local diagnostics summary](docs/images/settings-diagnostics-070.png)
+![Dictation Models on Windows](docs/images/windows-models.png)
 
-![Dictation Models showing Whisper cards, Memory controls and GPU/CPU runtime selector](docs/images/models-070.png)
+![Modes on Windows, with a draft style and tone for each app](docs/images/windows-modes.png)
 
-![Compact recording capsule with a measured waveform](docs/images/sona-capsule-glass-042.png)
+![The recording display on Windows with a measured waveform](docs/images/sona-capsule-glass-042.png)
+
+![Settings on a Mac](docs/images/mac-settings.png)
 
 </details>
+
+All pictures show made-up text in a test profile.
+[Where they come from](docs/images/README.md).
 
 ## What works on Windows
 
