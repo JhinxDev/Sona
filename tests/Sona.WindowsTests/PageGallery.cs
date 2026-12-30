@@ -1,0 +1,89 @@
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Sona.App;
+using Sona.Core;
+
+/// <summary>Draws every page with synthetic drafts, without a microphone, a live profile or the focus.</summary>
+internal static class PageGallery
+{
+    private static readonly string[] Pages = ["DictationTab", "HistoryTab", "ModesTab", "VocabularyTab", "SnippetsTab", "FileTab", "ModelsTab", "SettingsTab"];
+    private static readonly string[] Sections = ["SettingsGeneralNav", "SettingsAppearanceNav", "SettingsAudioNav", "SettingsCleanupNav", "SettingsDiscordNav", "SettingsPrivacyNav", "SettingsAboutNav"];
+
+    public static object Run(string output, string theme, int width, int height, bool welcome)
+    {
+        output = Path.GetFullPath(output);
+        if (Directory.Exists(output)) throw new IOException("Fresh evidence directory required.");
+        var profile = Path.Combine(output, "profile");
+        Directory.CreateDirectory(profile);
+        new Preferences { Theme = theme, RecordingDisplay = "Island", SoundEffects = false, KeepHistory = true, OnboardingDismissed = !welcome, AppModes = [new("Discord", "Clean", "casual"), new("Code", "Notes", "prompt")] }.Save(Path.Combine(profile, "preferences.json"));
+        if (!welcome)
+        {
+            var now = DateTimeOffset.Now;
+            HistoryStore.Save(Path.Combine(profile, "history.json"),
+            [
+                new(Guid.NewGuid(), now.AddMinutes(-4), "so the demo is on thursday um at three", "So the demo is on Thursday at three.", Inserted: true),
+                new(Guid.NewGuid(), now.AddMinutes(-52), "remind me to order the usb c cables", "Remind me to order the USB-C cables and check whether the desk lamp is back in stock before Friday.", Saved: true),
+                new(Guid.NewGuid(), now.AddDays(-1), "on se voit demain", "On se voit demain à dix heures devant la bibliothèque.", Inserted: true)
+            ]);
+        }
+        Environment.SetEnvironmentVariable("SONA_DATA", profile);
+        Exception? failure = null;
+        var files = new List<string>();
+        var thread = new Thread(() =>
+        {
+            var app = new ThemeResourceTestApplication();
+            app.InitializeComponent();
+            app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(async () =>
+            {
+                MainWindow? window = null;
+                try
+                {
+                    window = new MainWindow(["--test-ui"]) { Width = width, Height = height, Left = -20000, Top = -20000, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, ShowInTaskbar = false };
+                    window.Show();
+                    var pages = (TabControl)window.FindName("Pages");
+                    async Task Capture(string name)
+                    {
+                        await Task.Delay(120);
+                        window.UpdateLayout();
+                        var root = (FrameworkElement)window.Content;
+                        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                        var backdrop = new DrawingVisual();
+                        using (var context = backdrop.RenderOpen()) context.DrawRectangle(window.Background is SolidColorBrush { Color.A: 255 } brush ? brush : Brushes.Black, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
+                        bitmap.Render(backdrop);
+                        bitmap.Render(root);
+                        var png = new PngBitmapEncoder();
+                        png.Frames.Add(BitmapFrame.Create(bitmap));
+                        var path = Path.Combine(output, name + ".png");
+                        using (var file = File.Create(path)) png.Save(file);
+                        files.Add(name);
+                    }
+                    foreach (var id in Pages)
+                    {
+                        var tab = pages.Items.OfType<TabItem>().Single(item => System.Windows.Automation.AutomationProperties.GetAutomationId(item) == id);
+                        tab.IsSelected = true;
+                        if (id != "SettingsTab") { await Capture(id); continue; }
+                        foreach (var section in Sections)
+                        {
+                            ((RadioButton)window.FindName(section)).IsChecked = true;
+                            await Capture(section);
+                        }
+                    }
+                }
+                catch (Exception ex) { failure = ex; }
+                finally { window?.RequestQuit(); app.Shutdown(); Dispatcher.CurrentDispatcher.BeginInvokeShutdown(DispatcherPriority.Background); }
+            }));
+            Dispatcher.Run();
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        if (!thread.Join(TimeSpan.FromSeconds(60))) throw new TimeoutException("The page gallery did not finish.");
+        if (failure != null) throw new InvalidOperationException("The page gallery failed: " + failure.Message, failure);
+        return new { theme, width, height, files };
+    }
+}
