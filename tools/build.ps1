@@ -34,7 +34,7 @@ try {
 $taskCaptureEvidence = New-TempEvidenceDir 'sona-capture-status-'
 & "$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe" --capture-status-fixture $taskCaptureEvidence
 if ($LASTEXITCODE -ne 0) { throw 'Capture status regressions failed' }
-foreach ($taskFixture in @('capture-readiness', 'retained-notice')) {
+foreach ($taskFixture in @('capture-readiness', 'retained-notice', 'overlay', 'layout-polish', 'history-filter')) {
     $taskEvidence = New-TempEvidenceDir ('sona-' + $taskFixture + '-')
     $taskInfo = [Diagnostics.ProcessStartInfo]::new("$taskRepo\tests\Sona.WindowsTests\bin\Release\net8.0-windows\Sona.WindowsTests.exe")
     $taskInfo.UseShellExecute = $false; $taskInfo.CreateNoWindow = $true
