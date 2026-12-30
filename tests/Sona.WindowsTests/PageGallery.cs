@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -51,7 +52,10 @@ internal static class PageGallery
                     {
                         await Task.Delay(120);
                         window.UpdateLayout();
-                        var root = (FrameworkElement)window.Content;
+                        Save((FrameworkElement)window.Content, name);
+                    }
+                    void Save(FrameworkElement root, string name)
+                    {
                         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
                         var backdrop = new DrawingVisual();
                         using (var context = backdrop.RenderOpen()) context.DrawRectangle(window.Background is SolidColorBrush { Color.A: 255 } brush ? brush : Brushes.Black, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
@@ -63,6 +67,18 @@ internal static class PageGallery
                         using (var file = File.Create(path)) png.Save(file);
                         files.Add(name);
                     }
+                    // A failed recognition offers its recording again, on Home and on the recording display.
+                    typeof(MainWindow).GetMethod("KeepRecording", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [new byte[44]]);
+                    window.OverlayForTests.UpdateRetryNotice("Dictation failed", "Click here to try again.");
+                    ((TextBlock)window.FindName("Status")).Text = "Your draft was left untouched";
+                    ((TextBlock)window.FindName("StatusDetail")).Text = "Local transcription failed. The recording is kept in memory; choose Try again.";
+                    window.OverlayForTests.Left = window.OverlayForTests.Top = -20000; window.OverlayForTests.Show();
+                    await Capture("DictationTab-try-again");
+                    Save((FrameworkElement)window.OverlayForTests.Content, "Overlay-try-again");
+                    window.OverlayForTests.Hide();
+                    typeof(MainWindow).GetMethod("DiscardKeptRecording", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
+                    ((TextBlock)window.FindName("Status")).Text = "Ready to dictate";
+                    ((TextBlock)window.FindName("StatusDetail")).Text = "Hold Ctrl + Windows while you speak. Release to finish.";
                     foreach (var id in Pages)
                     {
                         var tab = pages.Items.OfType<TabItem>().Single(item => System.Windows.Automation.AutomationProperties.GetAutomationId(item) == id);
