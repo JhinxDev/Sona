@@ -14,7 +14,7 @@ internal static class PageGallery
     private static readonly string[] Pages = ["DictationTab", "HistoryTab", "ModesTab", "VocabularyTab", "SnippetsTab", "FileTab", "ModelsTab", "SettingsTab"];
     private static readonly string[] Sections = ["SettingsGeneralNav", "SettingsAppearanceNav", "SettingsAudioNav", "SettingsCleanupNav", "SettingsDiscordNav", "SettingsPrivacyNav", "SettingsAboutNav"];
 
-    public static object Run(string output, string theme, int width, int height, bool welcome)
+    public static object Run(string output, string theme, int width, int height, bool welcome, int scale = 1)
     {
         output = Path.GetFullPath(output);
         if (Directory.Exists(output)) throw new IOException("Fresh evidence directory required.");
@@ -56,7 +56,7 @@ internal static class PageGallery
                     }
                     void Save(FrameworkElement root, string name)
                     {
-                        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth * scale), (int)Math.Ceiling(root.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
                         var backdrop = new DrawingVisual();
                         using (var context = backdrop.RenderOpen()) context.DrawRectangle(window.Background is SolidColorBrush { Color.A: 255 } brush ? brush : Brushes.Black, null, new Rect(0, 0, root.ActualWidth, root.ActualHeight));
                         bitmap.Render(backdrop);
@@ -66,6 +66,16 @@ internal static class PageGallery
                         var path = Path.Combine(output, name + ".png");
                         using (var file = File.Create(path)) png.Save(file);
                         files.Add(name);
+                    }
+                    async Task CaptureDraft()
+                    {
+                        var draft = (TextBox)window.FindName("Draft"); var original = (TextBox)window.FindName("Original");
+                        original.Text = "um can you move the review to thursday at three and send the blue folder to martin before lunch";
+                        draft.Text = "Can you move the review to Thursday at three and send the blue folder to Martin before lunch?";
+                        // The test profile has no speech engine, which switches Record off.
+                        ((Button)window.FindName("RecordButton")).IsEnabled = true;
+                        await Capture("DictationTab-draft");
+                        draft.Clear(); original.Clear();
                     }
                     // A failed recognition offers its recording again, on Home and on the recording display.
                     typeof(MainWindow).GetMethod("KeepRecording", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [new byte[44]]);
@@ -83,8 +93,9 @@ internal static class PageGallery
                     {
                         var tab = pages.Items.OfType<TabItem>().Single(item => System.Windows.Automation.AutomationProperties.GetAutomationId(item) == id);
                         tab.IsSelected = true;
+                        ((UIElement)window.FindName("RecentAppsPanel")).Visibility = Visibility.Collapsed; // It names the apps of this PC.
                         if (id == "HistoryTab") ((System.Windows.Controls.ListBox)window.FindName("History")).SelectedIndex = 0; // Shows the actions of a row.
-                        if (id != "SettingsTab") { await Capture(id); continue; }
+                        if (id != "SettingsTab") { await Capture(id); if (id == "DictationTab") await CaptureDraft(); continue; }
                         foreach (var section in Sections)
                         {
                             ((RadioButton)window.FindName(section)).IsChecked = true;

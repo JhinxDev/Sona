@@ -78,7 +78,7 @@ if (args.Length == 1 && args[0] == "--speech-preflight-checks")
     return;
 }
 if (args.Length == 4 && args[0] == "--desktop-launch-parent") { DesktopLaunchParent.Run(args[1], args[2], args[3]); return; }
-if (args.Length >= 5 && args[0] == "--page-gallery") { Console.WriteLine(JsonSerializer.Serialize(PageGallery.Run(args[1], args[2], int.Parse(args[3]), int.Parse(args[4]), args.Contains("--welcome")))); return; }
+if (args.Length >= 5 && args[0] == "--page-gallery") { Console.WriteLine(JsonSerializer.Serialize(PageGallery.Run(args[1], args[2], int.Parse(args[3]), int.Parse(args[4]), args.Contains("--welcome"), args.Contains("--double") ? 2 : 1))); return; }
 if (args.Length == 2 && args[0] == "--layout-polish-fixture") { Console.WriteLine(JsonSerializer.Serialize(LayoutPolishFixture.Run(args[1]))); return; }
 if (args.Length == 2 && args[0] == "--professional-polish-fixture") { Console.WriteLine(JsonSerializer.Serialize(ProfessionalPolishFixture.RunFresh(args[1]))); return; }
 if (args.Length == 2 && args[0] == "--professional-polish-setup-fixture") { Console.WriteLine(JsonSerializer.Serialize(ProfessionalPolishFixture.RunSetup(args[1]))); return; }
