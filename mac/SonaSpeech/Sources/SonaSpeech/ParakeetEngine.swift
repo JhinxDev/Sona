@@ -29,7 +29,7 @@ public actor ParakeetEngine: SpeechEngine {
     /// Downloads what is missing, then opens the model once: macOS compiles it for this Mac on first use.
     public func install(progress: @escaping @Sendable (InstallStep) -> Void) async throws {
         let models = try await AsrModels.downloadAndLoad(
-            to: folder, configuration: configuration, version: .v3
+            to: folder, configuration: Self.configuration(processorOnly: processorOnly), version: .v3
         ) { step in
             if case .downloading = step.phase {
                 progress(.downloading(step.fractionCompleted))
@@ -43,7 +43,9 @@ public actor ParakeetEngine: SpeechEngine {
     public func load() async throws {
         guard manager == nil else { return }
         guard AsrModels.modelsExist(at: folder, version: .v3) else { throw SpeechEngineError.modelMissing }
-        try await use(try await AsrModels.load(from: folder, configuration: configuration, version: .v3))
+        let models = try await AsrModels.load(
+            from: folder, configuration: Self.configuration(processorOnly: processorOnly), version: .v3)
+        try await use(models)
     }
 
     public func unload() async {
@@ -60,7 +62,8 @@ public actor ParakeetEngine: SpeechEngine {
         return result.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var configuration: MLModelConfiguration? {
+    /// A new object each time: `MLModelConfiguration` may not be shared between threads.
+    private static func configuration(processorOnly: Bool) -> sending MLModelConfiguration? {
         guard processorOnly else { return nil }
         let configuration = MLModelConfiguration()
         configuration.computeUnits = .cpuOnly

@@ -33,6 +33,16 @@ targets:
       - path: Sona
         excludes: [Info.plist, Sona.entitlements]
       - path: Shared
+      # The licences of everything inside the app. Sona shows them under Settings.
+      - path: ../licenses/FluidAudio.txt
+        buildPhase: resources
+        group: Licenses
+      - path: ../licenses/fastcluster.txt
+        buildPhase: resources
+        group: Licenses
+      - path: ../licenses/whisper.cpp.txt
+        buildPhase: resources
+        group: Licenses
     dependencies:
       - package: SonaCore
       - package: SonaSpeech
