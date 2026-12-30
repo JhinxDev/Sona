@@ -9,6 +9,8 @@ public enum TextPipeline {
     private static let filler = TextPattern(#"(?<![\w]|\w[-'’])(?:um+|uh+|erm|euh+)(?![\w]|[-'’]\w)"#, ignoreCase: true)
     // A mark that closes the words before it, unlike the dot that opens ".NET" or ".5". Used with `match(_:at:)`.
     private static let mark = TextPattern(#"(?>[,.;:!?…]+)(?![\p{L}\p{N}_])"#)
+    // A word in small letters only, so "iPhone" keeps its own spelling. Used with `match(_:at:)`.
+    private static let plainWord = TextPattern(#"\p{Ll}[\p{Ll}\p{M}'’]*(?![\p{L}\p{M}\p{N}_])"#)
     private static let repeatedSpace = TextPattern(#"[ \t]{2,}"#)
     private static let correctionMarker = TextPattern(#"(?<![\p{L}\p{M}\p{N}_'’-])(?:correction|corrige)\s*:\s*(?=\S)"#, ignoreCase: true)
     private static let sentenceBreak = TextPattern(#"(?:[.!?…]+["'»”’)\]]*|\uE000(?<literal>[0-9]+)\uE001)(?=\s)|\n"#)
@@ -56,13 +58,26 @@ public enum TextPipeline {
         var output: [UInt16] = []
         var cursor = 0
         var removed = false
+        var capital = false
+        // "Um, restart it." The capital that opened the sentence moves to the word that opens it now.
+        func take(until end: Int) {
+            guard cursor < end else { return }
+            if capital, plainWord.match(text, at: cursor) != nil {
+                output += String(decoding: units[cursor...cursor], as: UTF16.self).ordinalIgnoreCaseKey.map { UInt16($0) }
+            } else {
+                output.append(units[cursor])
+            }
+            output += units[(cursor + 1)..<end]
+            capital = false
+        }
         for found in fillers {
             let start = found.range.location
             let end = start + found.range.length
             // All capitals is an acronym, such as ERM.
             if start < cursor || units[start..<end].allSatisfy(isCapital) { continue }
-            output += units[cursor..<start]
+            take(until: start)
             removed = true
+            if isCapital(units[start]), opensSentence(output) { capital = true }
             var next = skipSpaces(units, from: end)
             let spaced = next > end
             let ownComma = next < units.count && units[next].isOne(of: ",")
@@ -87,7 +102,7 @@ public enum TextPipeline {
             cursor = next
         }
         guard removed else { return text }
-        output += units[cursor...]
+        take(until: units.count)
         let result = String(decoding: output, as: UTF16.self)
         // Nothing but hesitation was said, so no lone mark is left behind.
         return result.unicodeScalars.allSatisfy { $0.isDotNetSpace || $0.isDotNetPunctuation } ? "" : result

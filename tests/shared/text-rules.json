@@ -5,7 +5,7 @@
     "vocabulary": [],
     "snippets": [],
     "input": "Um, can you send me the report before noon?",
-    "expected": "can you send me the report before noon?"
+    "expected": "Can you send me the report before noon?"
   },
   {
     "name": "fillers in the middle of a sentence",
@@ -21,7 +21,7 @@
     "vocabulary": [],
     "snippets": [],
     "input": "Uhh, ummm, erm, let's start the meeting.",
-    "expected": "let's start the meeting."
+    "expected": "Let's start the meeting."
   },
   {
     "name": "filler letters inside words stay",
@@ -37,7 +37,7 @@
     "vocabulary": [],
     "snippets": [],
     "input": "UM we are ready. Uh, mostly.",
-    "expected": "UM we are ready. mostly."
+    "expected": "UM we are ready. Mostly."
   },
   {
     "name": "only fillers give nothing",
@@ -621,7 +621,7 @@
     "vocabulary": [],
     "snippets": [],
     "input": "Euh, je voudrais, euhh, réserver une table pour deux.",
-    "expected": "je voudrais, réserver une table pour deux."
+    "expected": "Je voudrais, réserver une table pour deux."
   },
   {
     "name": "french dictation with vocabulary",

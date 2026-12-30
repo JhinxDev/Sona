@@ -104,6 +104,12 @@ final class HotkeyCenter {
                 let now = Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000)
                 try? await Task.sleep(for: .milliseconds(max(0, next - now)))
                 guard !Task.isCancelled, let self else { return }
+                if let key = self.active, let tap = self.keyTap, tap.isDown, !KeyTap.isHeld(key) {
+                    // Already let go. The release is still on its way because the Mac is busy, so this was a tap.
+                    tap.isDown = false
+                    self.send(self.gesture.keyUp(at: next - 1))
+                    return
+                }
                 self.send(self.gesture.tick(at: Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000)))
             }
         }

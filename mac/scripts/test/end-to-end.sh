@@ -97,9 +97,9 @@ sleep 6
 check "nothing happens" "^idle$" "$(result idle)"
 check "nothing was typed" "^$" "$(typed)"
 
-echo "Right Command with another key is not a dictation"
-"$work/keys" hold $RIGHT_COMMAND 0.15; sleep 0.8
-check "a short press does nothing" "^idle$" "$(field data.phase status)"
+echo "A short press is not a dictation"
+"$work/keys" hold $RIGHT_COMMAND 0.1; sleep 0.8
+check "a short press does nothing" "^idle " "$(field data.phase status) $(field data.lastResult status)"
 
 echo "The shortcut that needs no permission"
 start_sona "{$base,\"shortcut\":\"controlShiftSpace\",\"autoPaste\":false}"
