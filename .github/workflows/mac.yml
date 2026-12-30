@@ -102,6 +102,7 @@ jobs:
       - name: Check the test model
         run: echo "$WHISPER_SHA256  speech-models/$WHISPER_MODEL" | shasum -a 256 -c -
       - name: Dictate into TextEdit
+        timeout-minutes: 8
         run: mac/scripts/test/end-to-end.sh installer/*.dmg "speech-models/$WHISPER_MODEL" "$RUNNER_TEMP/evidence"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()

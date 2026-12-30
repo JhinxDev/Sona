@@ -33,14 +33,11 @@ result() { # waits for the end of a dictation
   done
   echo timeout
 }
-typed() { osascript -e 'tell application "TextEdit" to get text of document 1' 2>&1; }
+typed() { "$work/keys" read com.apple.TextEdit; }
 fresh_document() {
-  osascript -e 'tell application "TextEdit"
-    if (count of documents) > 0 then close every document saving no
-    make new document
-    activate
-  end tell' >/dev/null
-  sleep 1.5
+  local file; file="$(mktemp "$work/note-XXXXXX")"; mv "$file" "$file.txt"
+  open -a TextEdit "$file.txt"
+  sleep 2
 }
 start_sona() { # settings
   pkill -x Sona 2>/dev/null; sleep 1
@@ -90,7 +87,7 @@ fresh_document
 check "text is kept for Command+V" "^copied:appChanged$" "$(result)"
 picture app-changed
 check "text is on the clipboard" "[Bb]lue folder" "$(pbpaste)"
-osascript -e 'quit app "Calculator"' >/dev/null 2>&1
+pkill -x Calculator
 check "nothing was typed" "^$" "$(typed)"
 
 echo "Cancel with Escape"
@@ -120,7 +117,7 @@ check "history was kept" "[1-9]" "$(python3 -c 'import json,sys; d=json.load(ope
 check "socket is private" "^600$" "$(stat -f %Lp "$SONA_PROFILE/agent.sock")"
 check "sona status shows no dictated text" "^0$" "$("$sona" status | grep -c -i folder)"
 
-osascript -e 'tell application "Sona" to quit' >/dev/null 2>&1; sleep 2
+"$work/keys" quit dev.jhinx.sona; sleep 2
 check "Sona quits" "^$" "$(pgrep -x Sona)"
 rm -rf "$work"
 echo "$failures failed"
