@@ -269,6 +269,8 @@ all be observed. It still refuses recording, owned voice changes or unavailable
 status. Ordinary preflight and independent session checks retain strict busy refusal.
 This distinction is covered by `tools/session-readiness-checks.ps1` with fake
 status replies and no owner process.
+Run the next rehearsal with every new package before the live upgrade. It is the only
+check that reads the real History page of that version.
 `tools/session-history-upgrade-checks.ps1 -PackageDirectory <qualified-package>
 -OutputRoot <fresh-sona-upgrade-rehearsal-guid>` covers success; `-FailurePoint
 AfterStage`, `HistoryChanged`, `QuitInFlight`, `DictationWhileSaving`,

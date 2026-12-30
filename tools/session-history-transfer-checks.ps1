@@ -45,6 +45,14 @@ function Save{return Save-SonaSessionHistory 1 $sona.Folder $sona.Recovery}
 function Fails([scriptblock]$Action,[string]$Like){try{$null=& $Action;return $false}catch{return $_.Exception.Message -like ('*'+$Like+'*')}}
 function Clean{return !(Get-SonaTransferLeftover $sona.Folder) -and !(Test-Path -LiteralPath $sona.Recovery) -and (Get-FileHash -LiteralPath $sona.Preferences).Hash -eq $sona.Before}
 try{
+    # The numbers come from the text on the History page. All wordings of released versions count.
+    $read={param($text,$range,$search)$count=Read-SonaTransferCountText $text $range $search;return "$($count.Recent)/$($count.Saved)"}
+    Check ((& $read '1 recent record in All recent history. 1 saved draft stays separate.' '' '') -ceq '1/1') 'The numbers of version 0.9 are read'
+    Check ((& $read '12 recent, 1 saved' 'All recent' '') -ceq '12/1' -and (& $read '0 recent' 'All recent' '') -ceq '0/0') 'The numbers of version 0.10 are read, with and without saved drafts'
+    foreach($case in @('2 recent records in Today. 0 saved drafts stay separate.','All recent',''),@('2 recent records in All recent history matching your search. 0 saved drafts stay separate.','All recent','x'),@('2 recent','Today',''),@('2 recent','All recent','x'),@('2 recent','',''),@('','All recent','')){
+        Check (Fails {& $read $case[0] $case[1] $case[2]} 'unfiltered') ('A part of the History is refused: '+($case -join ' | '))
+    }
+
     NewSona
     $stage=Save;Confirm-SonaSessionHistory $stage
     Check (!$sona.Saving -and (Test-Path -LiteralPath $sona.History) -and (Test-Path -LiteralPath $sona.Recovery)) 'An undisturbed transfer has both copies ready and saving is off'
