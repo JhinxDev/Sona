@@ -62,6 +62,7 @@ private let cases: [DeliveryCase] = [
         let covered = Set(cases.compactMap { testCase -> DeliveryDecision.Reason? in
             if case .keep(let reason) = testCase.expected { reason } else { nil }
         })
-        #expect(covered == Set(DeliveryDecision.Reason.allCases))
+        // Whether keys are held is only known right before Command+V, so the app decides that one.
+        #expect(covered == Set(DeliveryDecision.Reason.allCases).subtracting([.keysHeld]))
     }
 }

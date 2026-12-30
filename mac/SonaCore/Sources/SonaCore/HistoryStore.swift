@@ -57,6 +57,28 @@ public enum HistoryStore {
         try gate.replace(url, with: data, refusal: .historyPreserved) { _ = try read(url) }
     }
 
+    /// Cuts texts that are too long for the file, so that one of them cannot stop all the others from being saved.
+    public static func fitted(_ items: [HistoryItem]) -> (items: [HistoryItem], shortened: Bool) {
+        var shortened = false
+        let result = items.map { item in
+            guard item.original.utf16.count > maximumCharacters || item.draft.utf16.count > maximumCharacters else { return item }
+            shortened = true
+            var item = item
+            item.original = beginning(of: item.original)
+            item.draft = beginning(of: item.draft)
+            return item
+        }
+        return (result, shortened)
+    }
+
+    private static func beginning(of text: String) -> String {
+        guard text.utf16.count > maximumCharacters else { return text }
+        var end = text.utf16.index(text.startIndex, offsetBy: maximumCharacters)
+        // Never between the two halves of an emoji.
+        while end.samePosition(in: text.unicodeScalars) == nil { end = text.utf16.index(before: end) }
+        return String(text[..<end])
+    }
+
     /// Drafts whose text holds `query`, ignoring case and accents. A blank query keeps everything.
     public static func search(_ items: [HistoryItem], query: String) -> [HistoryItem] {
         let needle = query.dotNetTrimmed

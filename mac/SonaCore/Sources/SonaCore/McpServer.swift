@@ -38,7 +38,7 @@ public struct McpServer: Sendable {
                  schema: object(["id": choices(["auto"] + ids)], required: ["id"])),
             Tool(method: "models.remove", summary: "Delete a downloaded model from this Mac.", schema: model, destructive: true),
             Tool(method: "models.verify", summary: "Check a downloaded model against its pinned size and SHA256.", schema: model, readOnly: true),
-            Tool(method: "models.cancel", summary: "Cancel the current model download and remove its partial data."),
+            Tool(method: "models.cancel", summary: "Cancel the current model download. A later download of the same Whisper model continues where it stopped."),
             Tool(method: "transcribe", summary: "Transcribe an audio file on this Mac.",
                  schema: object(["path": .object(["type": .string("string")])], required: ["path"]))
         ]

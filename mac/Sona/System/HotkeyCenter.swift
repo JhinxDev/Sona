@@ -14,7 +14,7 @@ final class HotkeyCenter {
     private var gesture = HoldGesture(mode: .hold)
     private var keyTap: KeyTap?
     private var chord: SystemHotkey?
-    private var escape: SystemHotkey?
+    private var escapes: [SystemHotkey] = []
     private var deadline: Task<Void, Never>?
     private var releaseCheck: Timer?
 
@@ -62,13 +62,17 @@ final class HotkeyCenter {
 
     /// Escape belongs to Sona only while it records.
     func setRecording(_ recording: Bool) {
-        if recording, escape == nil {
-            escape = SystemHotkey(id: 2, keyCode: kVK_Escape, modifiers: 0) { [weak self] pressed in
-                if pressed { self?.handle(.escape) }
+        if recording, escapes.isEmpty {
+            // Control and Shift are still down while Control+Shift+Space is held.
+            let combinations = chord == nil ? [0] : [0, controlKey | shiftKey]
+            escapes = combinations.enumerated().compactMap { index, modifiers in
+                SystemHotkey(id: UInt32(2 + index), keyCode: kVK_Escape, modifiers: modifiers) { [weak self] pressed in
+                    if pressed { self?.handle(.escape) }
+                }
             }
         } else if !recording {
-            escape?.invalidate()
-            escape = nil
+            escapes.forEach { $0.invalidate() }
+            escapes = []
         }
         releaseCheck?.invalidate()
         releaseCheck = nil

@@ -201,6 +201,24 @@ import Testing
         }
     }
 
+    @Test func oneLongTextDoesNotStopTheOthersFromBeingSaved() throws {
+        try withTemporaryDirectory { directory in
+            let url = directory.appendingPathComponent("history.json")
+            // The limit falls between the two halves of the emoji.
+            let long = String(repeating: "x", count: 31_999) + "😀 and more"
+            let items = [item("short"), item(long, original: long)]
+            let fitted = HistoryStore.fitted(items)
+            #expect(fitted.shortened)
+            #expect(fitted.items.map(\.id) == items.map(\.id))
+            #expect(fitted.items[0] == items[0])
+            #expect(fitted.items[1].draft == String(repeating: "x", count: 31_999))
+            #expect(fitted.items[1].original == fitted.items[1].draft)
+            try HistoryStore.save(fitted.items, to: url)
+            #expect(try HistoryStore.load(from: url) == fitted.items)
+            #expect(!HistoryStore.fitted([item("short")]).shortened)
+        }
+    }
+
     @Test func invalidItemsAreRefusedBeforeAnythingIsWritten() throws {
         try withTemporaryDirectory { directory in
             let url = directory.appendingPathComponent("history.json")

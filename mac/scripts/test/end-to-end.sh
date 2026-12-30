@@ -14,7 +14,7 @@ export SONA_PROFILE="$work/profile"
 app=/Applications/Sona.app
 sona="$app/Contents/Helpers/sona"
 failures=0
-RIGHT_COMMAND=54; ESCAPE=53; SPACE=49
+RIGHT_COMMAND=54; ESCAPE=53; SPACE=49; SHIFT=56
 
 check() { # name, expected (regular expression), actual
   if [[ "$3" =~ $2 ]]; then echo "ok    $1"; else echo "FAIL  $1: expected [$2], got [$3]"; failures=$((failures + 1)); fi
@@ -102,6 +102,24 @@ picture pasted
 check "the text box has the sentence" "[Bb]lue folder to Martin" "$(typed)"
 sleep 1.5
 check "old clipboard is back" "what was copied before" "$(pbpaste)"
+
+echo "Press the shortcut again while Sona is still writing"
+fresh_document
+"$work/keys" hold $RIGHT_COMMAND 4.5; "$work/keys" hold $RIGHT_COMMAND 0.1; "$work/keys" hold $RIGHT_COMMAND 0.1
+check "the first text still arrives" "^pasted$" "$(result)"
+sleep 1
+"$work/keys" hold $RIGHT_COMMAND 4.5 & sleep 2.5
+check "the next press records again" "recording" "$(field data.phase status)"
+wait $!
+check "the next text arrives" "^pasted$" "$(result)"
+
+echo "Hold another key while Sona wants to paste"
+fresh_document
+"$work/keys" hold $RIGHT_COMMAND 4.5; "$work/keys" hold $SHIFT 15 131074 &
+check "text is kept for Command+V" "^copied:keysHeld$" "$(result)"
+wait $!
+check "text is on the clipboard" "[Bb]lue folder" "$(pbpaste)"
+check "nothing was typed" "^$" "$(typed)"
 
 echo "Change the app while speaking"
 fresh_document

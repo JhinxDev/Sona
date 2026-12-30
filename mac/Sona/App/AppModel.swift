@@ -80,6 +80,10 @@ final class AppModel {
     private var target: TargetSnapshot?
     private var targetTask: Task<TargetSnapshot?, Never>?
     private var startTask: Task<Bool, Never>?
+    /// Counts recordings, so a late answer from an earlier one changes nothing.
+    private var attempt = 0
+    /// The microphone of a cancelled recording, while it closes.
+    private var closing: Task<Void, Never>?
     private var work: Task<Void, Never>?
     private var fileWork: Task<Void, Never>?
     private var settle: Task<Void, Never>?
@@ -188,9 +192,12 @@ final class AppModel {
         endRecordingState()
         phase = .idle
         let starting = startTask
-        Task {
-            _ = await starting?.value
+        let before = closing
+        closing = Task {
+            await before?.value
+            // Ends a microphone that is still starting, too.
             _ = await audio.stop()
+            if await starting?.value == true { _ = await audio.stop() }
         }
     }
 
@@ -217,7 +224,11 @@ final class AppModel {
             if handsFree, isRecording { phase = .recording(handsFree: true) }
             return
         }
-        guard !isBusy else { return }
+        guard !isBusy else {
+            // The last words are still being written. Without this, the next press would count as the second one.
+            hotkeys.reset()
+            return
+        }
         guard isModelReady else {
             hotkeys.reset()
             page = .models
@@ -230,23 +241,30 @@ final class AppModel {
         if handsFree { hotkeys.latch() }
         let canInspect = permissions.control == .granted
         targetTask = Task { await TargetReader.capture(canInspect: canInspect) }
+        attempt += 1
+        let mine = attempt
+        let before = closing
         startTask = Task {
+            await before?.value
             guard await permissions.requestMicrophone() else {
-                stopWith("Sona is not allowed to use the microphone. Allow it in Settings.")
+                if mine == attempt, isBusy { stopWith("Sona is not allowed to use the microphone. Allow it in Settings.") }
                 return false
             }
-            guard phase == .starting else { return false }
+            guard mine == attempt, phase == .starting else { return false }
             do {
                 try await audio.start(deviceID: preferences.microphoneID) { value in
                     Task { @MainActor [weak self] in self?.heard(value) }
                 } interrupted: {
-                    Task { @MainActor [weak self] in self?.finishRecording() }
+                    Task { @MainActor [weak self] in
+                        guard let self, mine == self.attempt else { return }
+                        self.finishRecording()
+                    }
                 }
             } catch {
-                if phase == .starting { stopWith(error.localizedDescription) }
+                if mine == attempt, isBusy { stopWith(error.localizedDescription) }
                 return false
             }
-            guard phase == .starting else { return true }
+            guard mine == attempt, phase == .starting else { return true }
             phase = .recording(handsFree: handsFree)
             recordingStarted = Date()
             sounds.play(.start)
@@ -309,26 +327,49 @@ final class AppModel {
         draft = text
         openItem = nil
 
+        let (decision, appName) = await destination()
+        var pasted = false
+        switch decision {
+        case .paste:
+            let result = await paster.paste(text, restoreClipboard: preferences.restoreClipboard) {
+                await self.destination().decision
+            }
+            switch result {
+            case .pasted(let oldClipboardLost):
+                pasted = true
+                if oldClipboardLost {
+                    notice = "What you had copied before could not be put back. Your last words are on the clipboard now."
+                }
+                show(.pasted)
+            case .notFetched: show(.copied(.notEditable))
+            case .refused(let reason): keep(text, because: reason)
+            }
+        case .keep(let reason):
+            keep(text, because: reason)
+        }
+        let item = HistoryItem(
+            id: UUID(), createdAt: Date(), original: heard, draft: text, inserted: pasted, appName: appName)
+        openItem = item.id
+        remember(item)
+    }
+
+    /// Where the text cursor is now, and whether this is still the place where the dictation started.
+    private func destination() async -> (decision: DeliveryDecision, appName: String?) {
         let canPost = permissions.control == .granted
         let end = await TargetReader.capture(canInspect: canPost)
         let decision = DeliveryDecision.decide(
             start: target, end: end, preferences: preferences, canPost: canPost,
             ownProcessID: ProcessInfo.processInfo.processIdentifier)
-        var pasted = false
-        switch decision {
-        case .paste:
-            pasted = await paster.paste(text, restoreClipboard: preferences.restoreClipboard)
-            show(pasted ? .pasted : .copied(.notEditable))
-        case .keep(.ownWindow):
+        return (decision, end?.appName)
+    }
+
+    private func keep(_ text: String, because reason: DeliveryDecision.Reason) {
+        guard reason != .ownWindow else {
             show(.kept)
-        case .keep(let reason):
-            paster.copy(text)
-            show(.copied(reason))
+            return
         }
-        let item = HistoryItem(
-            id: UUID(), createdAt: Date(), original: heard, draft: text, inserted: pasted, appName: end?.appName)
-        openItem = item.id
-        remember(item)
+        paster.copy(text)
+        show(.copied(reason))
     }
 
     private func heard(_ level: Float) {
@@ -412,7 +453,11 @@ final class AppModel {
     private func saveHistory() {
         guard historyUsable else { return }
         do {
-            try HistoryStore.save(history, to: paths.history)
+            let fitted = HistoryStore.fitted(history)
+            try HistoryStore.save(fitted.items, to: paths.history)
+            if fitted.shortened {
+                notice = "A text in the history is longer than 32,000 characters. Only its beginning is kept after you quit Sona."
+            }
         } catch {
             notice = "The history could not be saved just now. Sona tries again with the next dictation. \(error.localizedDescription)"
         }
@@ -450,7 +495,11 @@ final class AppModel {
         guard isModelReady else { throw SpeechEngineError.modelMissing }
         let samples = try await AudioFile.samples(from: file)
         let language = preferences.language == "auto" ? nil : preferences.language
-        let heard = try await currentEngine().transcribe(samples, language: language)
+        // Whisper does one thing at a time. A long file gets its own copy of the model, so a dictation never waits for it.
+        let model = activeModel
+        let isLong = samples.count > 60 * SpeechAudio.sampleRate
+        let engine = model.engine == .whisper && isLong ? models.engine(for: model) : currentEngine()
+        let heard = try await engine.transcribe(samples, language: language)
         try Task.checkCancellation()
         return TextPipeline.apply(heard, preferences: preferences)
     }
@@ -505,6 +554,16 @@ final class AppModel {
 
     /// The Mac is about to sleep or the screen was locked: keep what was said so far.
     func pauseForSleep() { finishRecording() }
+
+    /// Words are being written, or the old clipboard is not back yet.
+    var hasUnfinishedWork: Bool { phase == .transcribing || paster.isRestoring }
+
+    /// Gives unfinished work up to 20 seconds, so that quitting does not lose words.
+    func finishWork() async {
+        let limit = ContinuousClock.now + .seconds(20)
+        while phase == .transcribing, ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(50)) }
+        await paster.settle()
+    }
 
     func shutDown() {
         keepEdits()

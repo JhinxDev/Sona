@@ -32,6 +32,8 @@ public enum DeliveryDecision: Sendable, Equatable {
 
     public enum Reason: String, Sendable, CaseIterable {
         case autoPasteOff, noPermission, noTarget, appChanged, fieldChanged, pageChanged, passwordField, notEditable, ownWindow
+        /// Another key was still down, which would turn Command+V into another command.
+        case keysHeld
     }
 
     /// A password field at either end is never pasted into. A field or page known at both ends must

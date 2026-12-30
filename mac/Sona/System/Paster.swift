@@ -1,16 +1,27 @@
 import AppKit
 import Carbon.HIToolbox
+import SonaCore
 
 /// Puts text on the clipboard and, when allowed, presses Command+V for the user.
 @MainActor
 final class Paster {
+    enum Result: Equatable {
+        /// `oldClipboardLost` when it could not be saved whole, so it is not put back.
+        case pasted(oldClipboardLost: Bool)
+        /// No app fetched the text, so it stays on the clipboard for the user.
+        case notFetched
+        /// Something changed before Command+V. The clipboard was not touched.
+        case refused(DeliveryDecision.Reason)
+    }
+
     /// How long to wait for the other app to fetch the text.
     private static let longestWait = Duration.milliseconds(2_500)
     /// Some apps look first and read a moment later, so the text stays a little longer.
     private static let restoreDelay = Duration.milliseconds(700)
-    private static let largestSaved = 10_000_000
+    private static let largestSaved = 64_000_000
 
     private var restoring: Task<Void, Never>?
+    private(set) var isRestoring = false
 
     /// Leaves the text on the clipboard for the user.
     func copy(_ text: String) {
@@ -19,18 +30,25 @@ final class Paster {
         board.setString(text, forType: .string)
     }
 
-    /// True when the other app fetched the text. Otherwise the text stays on the clipboard for the user.
-    func paste(_ text: String, restoreClipboard: Bool) async -> Bool {
+    /// `check` looks once more at where the text would go. It runs last, after everything that takes time.
+    func paste(
+        _ text: String, restoreClipboard: Bool, check: @MainActor () async -> DeliveryDecision
+    ) async -> Result {
         // A second dictation within the delay must not save the first one as "the old clipboard".
         await restoring?.value
         guard let source = CGEventSource(stateID: .combinedSessionState) else {
             copy(text)
-            return false
+            return .notFetched
         }
-        await waitForReleasedModifiers()
+        guard await modifiersAreReleased() else { return .refused(.keysHeld) }
 
         let board = NSPasteboard.general
-        let saved = restoreClipboard ? snapshot(of: board) : nil
+        let seen = board.changeCount
+        var saved = restoreClipboard ? snapshot(of: board) : Saved()
+        if case .keep(let reason) = await check() { return .refused(reason) }
+        guard !Self.modifiersHeld else { return .refused(.keysHeld) }
+        if restoreClipboard, board.changeCount != seen { saved = snapshot(of: board) }
+
         let promise = PromisedText(text)
         let item = NSPasteboardItem()
         item.setDataProvider(promise, forTypes: [.string])
@@ -47,23 +65,28 @@ final class Paster {
             try? await Task.sleep(for: .milliseconds(15))
         }
         // Something newer on the clipboard belongs to the user.
-        guard board.changeCount == written else { return promise.wasRead }
+        guard board.changeCount == written else { return promise.wasRead ? .pasted(oldClipboardLost: false) : .notFetched }
         guard promise.wasRead else {
             copy(text)
-            return false
+            return .notFetched
         }
+        isRestoring = true
         restoring = Task {
+            defer { isRestoring = false }
             try? await Task.sleep(for: Self.restoreDelay)
             guard !Task.isCancelled, board.changeCount == written else { return }
-            if let saved {
+            if let items = saved.items {
                 board.clearContents()
-                board.writeObjects(saved)
+                board.writeObjects(items)
             } else {
                 copy(text)
             }
         }
-        return true
+        return .pasted(oldClipboardLost: saved.incomplete)
     }
+
+    /// Waits until the old clipboard is back.
+    func settle() async { await restoring?.value }
 
     /// Reading the clipboard can make macOS ask the user every time. Then it is not read at all.
     static var canReadClipboard: Bool {
@@ -71,31 +94,48 @@ final class Paster {
         return true
     }
 
-    /// A complete copy, or nil. Putting back half of a clipboard would lose the rest without a word.
-    private func snapshot(of board: NSPasteboard) -> [NSPasteboardItem]? {
-        guard Self.canReadClipboard, let items = board.pasteboardItems, !items.isEmpty else { return nil }
+    private struct Saved {
+        var items: [NSPasteboardItem]?
+        var incomplete = false
+    }
+
+    /// A complete copy, or none. Putting back half of a clipboard would lose the rest without a word.
+    private func snapshot(of board: NSPasteboard) -> Saved {
+        guard Self.canReadClipboard, let items = board.pasteboardItems, !items.isEmpty else { return Saved() }
         var size = 0
         var copies: [NSPasteboardItem] = []
         for item in items {
             let copy = NSPasteboardItem()
             for type in item.types {
-                guard !type.rawValue.contains("promise"), let data = item.data(forType: type) else { return nil }
+                guard !type.rawValue.contains("promise"), let data = item.data(forType: type) else {
+                    return Saved(incomplete: true)
+                }
                 size += data.count
-                guard size <= Self.largestSaved else { return nil }
+                guard size <= Self.largestSaved else { return Saved(incomplete: true) }
                 copy.setData(data, forType: type)
             }
             copies.append(copy)
         }
-        return copies
+        return Saved(items: copies)
     }
 
-    /// A shortcut key that is still down would turn Command+V into another command.
-    private func waitForReleasedModifiers() async {
-        for _ in 0..<40 {
-            let flags = CGEventSource.flagsState(.combinedSessionState)
-            if flags.isDisjoint(with: [.maskCommand, .maskAlternate, .maskControl, .maskShift]) { return }
+    /// A key that is still down would turn Command+V into another command.
+    private static var modifiersHeld: Bool {
+        !CGEventSource.flagsState(.combinedSessionState)
+            .isDisjoint(with: [.maskCommand, .maskAlternate, .maskControl, .maskShift])
+    }
+
+    private func modifiersAreReleased() async -> Bool {
+        guard Self.modifiersHeld else { return true }
+        for _ in 0..<50 {
             try? await Task.sleep(for: .milliseconds(20))
+            if !Self.modifiersHeld {
+                // Command+Tab switches the app only when Command comes up, and that takes a moment.
+                try? await Task.sleep(for: .milliseconds(200))
+                return !Self.modifiersHeld
+            }
         }
+        return false
     }
 
     private func pressCommandV(_ source: CGEventSource) -> Bool {

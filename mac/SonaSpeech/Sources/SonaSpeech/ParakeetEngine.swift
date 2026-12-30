@@ -43,8 +43,9 @@ public actor ParakeetEngine: SpeechEngine {
     public func load() async throws {
         guard manager == nil else { return }
         guard AsrModels.modelsExist(at: folder, version: .v3) else { throw SpeechEngineError.modelMissing }
-        let models = try await AsrModels.load(
-            from: folder, configuration: Self.configuration(processorOnly: processorOnly), version: .v3)
+        // Not `AsrModels.load`: that one deletes a file it cannot open and downloads it again without asking.
+        let models = try AsrModels.loadLocal(
+            from: folder, version: .v3, configuration: Self.configuration(processorOnly: processorOnly))
         try await use(models)
     }
 

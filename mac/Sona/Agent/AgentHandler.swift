@@ -32,6 +32,10 @@ struct AgentHandler {
             model.models.cancel()
             return modelList
         case "models.use":
+            if request.parameters["id"]?.stringValue == "auto" {
+                model.useModel("auto")
+                return modelList
+            }
             let id = try modelID(request)
             guard model.models.isInstalled(id) else { throw AgentError("Install \(id) first.") }
             model.useModel(id)

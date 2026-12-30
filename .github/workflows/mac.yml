@@ -125,7 +125,9 @@ jobs:
           path: speech-models
           key: parakeet-v3-fluidaudio-0.18.8
       - name: Build
-        run: swift build -c release --package-path mac/SonaSpeech --product sona-speech-check
+        run: |
+          for try in 1 2 3; do swift package --package-path mac/SonaSpeech resolve && break; sleep 15; done
+          swift build -c release --package-path mac/SonaSpeech --product sona-speech-check
       - name: English and French
         run: |
           say -v Samantha -o en.aiff "Please send the blue folder to Martin before lunch."

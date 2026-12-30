@@ -116,6 +116,7 @@ extension DeliveryDecision.Reason {
         case .passwordField: "Sona never types into password fields."
         case .notEditable: "There was no text box to type in."
         case .ownWindow: "Your words are in Sona."
+        case .keysHeld: "Another key was still held down."
         }
     }
 }

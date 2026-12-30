@@ -19,6 +19,12 @@ export SONA_VERSION SONA_BUILD
 
 cd "$mac"
 xcodegen generate --quiet
+# GitHub sometimes refuses a download.
+for try in 1 2 3; do
+  xcodebuild -project Sona.xcodeproj -scheme Sona -derivedDataPath "$out/derived" -quiet -resolvePackageDependencies && break
+  [[ $try == 3 ]] && exit 1
+  sleep 15
+done
 xcodebuild -project Sona.xcodeproj -scheme Sona -configuration Release \
   -destination 'generic/platform=macOS' -derivedDataPath "$out/derived" \
   ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
@@ -29,15 +35,24 @@ rm -rf "$app"
 ditto "$out/derived/Build/Products/Release/Sona.app" "$app"
 
 # From the inside out: the app's seal covers the parts, so they have to be signed first.
-options=(--force --sign "$identity")
-if [[ "$identity" != "-" ]]; then options+=(--options runtime --timestamp); fi
+# The hardened runtime keeps other programs from loading code into Sona and using its permissions.
+options=(--force --options runtime --sign "$identity")
+entitlements="$mac/Sona/Sona.entitlements"
+if [[ "$identity" != "-" ]]; then
+  options+=(--timestamp)
+else
+  # Without a developer account the parts carry no common team, so macOS must not compare them.
+  entitlements="$out/Sona-local.entitlements"
+  cp "$mac/Sona/Sona.entitlements" "$entitlements"
+  /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$entitlements"
+fi
 if [[ -d "$app/Contents/Frameworks" ]]; then
   find "$app/Contents/Frameworks" -maxdepth 1 -mindepth 1 -print0 | while IFS= read -r -d '' part; do
     codesign "${options[@]}" "$part"
   done
 fi
 codesign "${options[@]}" --identifier dev.jhinx.sona.cli "$app/Contents/Helpers/sona"
-codesign "${options[@]}" --entitlements "$mac/Sona/Sona.entitlements" "$app"
+codesign "${options[@]}" --entitlements "$entitlements" "$app"
 codesign --verify --strict --deep --verbose=1 "$app"
 
 for binary in "$app/Contents/MacOS/Sona" "$app/Contents/Helpers/sona"; do

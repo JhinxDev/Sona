@@ -56,6 +56,8 @@ enum TargetReader {
         } else if buttons.contains(role) || (result.bundleID == "com.apple.finder") {
             result.isEditable = false
         }
+        // An app that does not say what kind of field this is. macOS still knows whether a password is being typed.
+        if !textFields.contains(role), !result.isSecure { result.isSecure = IsSecureEventInputEnabled() }
         result.pageKey = pageKey(from: field)
         return result
     }
