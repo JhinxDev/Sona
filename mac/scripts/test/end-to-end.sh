@@ -33,11 +33,32 @@ result() { # waits for the end of a dictation
   done
   echo timeout
 }
-typed() { "$work/keys" read com.apple.TextEdit; }
+writer=com.apple.TextEdit
+typed() { "$work/keys" read "$writer"; }
+has_text_box() {
+  for _ in $(seq 1 "$1"); do "$work/keys" read "$writer" >/dev/null && { sleep 0.5; return 0; }; sleep 0.5; done
+  return 1
+}
 fresh_document() {
-  local file; file="$(mktemp "$work/note-XXXXXX")"; mv "$file" "$file.txt"
-  open -a TextEdit "$file.txt"
-  sleep 2
+  if [[ "$writer" == com.apple.TextEdit ]]; then
+    local file; file="$(mktemp "$work/note-XXXXXX")"; mv "$file" "$file.txt"
+    open -a TextEdit "$file.txt"; sleep 1
+    has_text_box 40 && return
+    echo "note  TextEdit shows no window on this Mac, so a small test window takes its place"
+    pkill -x TextEdit; writer=dev.jhinx.sona.textbox
+  fi
+  pkill -x TextBox; sleep 0.5
+  open -n "$work/TextBox.app"; sleep 1
+  has_text_box 40 || { echo "FAIL  no text box to dictate into"; exit 1; }
+}
+make_text_box() {
+  local contents="$work/TextBox.app/Contents"
+  mkdir -p "$contents/MacOS"
+  swiftc -O "$here/textbox.swift" -o "$contents/MacOS/TextBox" || exit 1
+  plutil -create xml1 "$contents/Info.plist"
+  plutil -insert CFBundleIdentifier -string dev.jhinx.sona.textbox "$contents/Info.plist"
+  plutil -insert CFBundleExecutable -string TextBox "$contents/Info.plist"
+  plutil -insert CFBundlePackageType -string APPL "$contents/Info.plist"
 }
 start_sona() { # settings
   pkill -x Sona 2>/dev/null; sleep 1
@@ -52,6 +73,7 @@ start_sona() { # settings
 
 echo "macOS $(sw_vers -productVersion) on $(uname -m)"
 swiftc -O "$here/keys.swift" -o "$work/keys" || exit 1
+make_text_box
 say -o "$work/voice.aiff" "Please send the blue folder to Martin before lunch."
 afconvert -f WAVE -d LEI16@16000 -c 1 "$work/voice.aiff" "$work/voice.wav"
 
@@ -69,7 +91,7 @@ check "macOS lets the test press keys" "granted" "$(field data.controlPermission
 check "holding Right Command is active" "rightCommand" "$(field data.shortcut status)"
 picture main-window
 
-echo "Hold Right Command in TextEdit"
+echo "Hold Right Command in a text box"
 fresh_document
 printf 'what was copied before' | pbcopy
 "$work/keys" hold $RIGHT_COMMAND 4.5 & sleep 2.5; picture recording
@@ -77,7 +99,7 @@ check "Sona listens while the key is down" "recording" "$(field data.phase statu
 wait $!
 check "text was pasted" "^pasted$" "$(result)"
 picture pasted
-check "TextEdit has the sentence" "[Bb]lue folder to Martin" "$(typed)"
+check "the text box has the sentence" "[Bb]lue folder to Martin" "$(typed)"
 sleep 1.5
 check "old clipboard is back" "what was copied before" "$(pbpaste)"
 
