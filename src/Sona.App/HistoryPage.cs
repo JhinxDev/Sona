@@ -17,6 +17,7 @@ public partial class MainWindow
     private bool historyStorageFailed;
     private bool savedDraftStorageFailed;
     private bool historyWritePending;
+    private bool savedDraftWritePending;
     private Guid[]? pendingHistoryClear;
     private bool historyRefreshing;
     private bool suppressCurrentDraftHistory;
@@ -91,10 +92,16 @@ public partial class MainWindow
     private void SaveEditedDrafts()
     {
         if (savedDraftStorageFailed) return;
-        try { HistoryStore.Save(SavedDraftPath, historyEntries.Where(x => x.Saved)); }
+        try
+        {
+            HistoryStore.Save(SavedDraftPath, historyEntries.Where(x => x.Saved));
+            if (savedDraftWritePending) DraftReviewResult.Text = "Saved drafts are written again.";
+            savedDraftWritePending = false;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             savedDraftStorageFailed = ex is HistoryUnreadableException;
+            savedDraftWritePending = !savedDraftStorageFailed;
             DraftReviewResult.Text = savedDraftStorageFailed
                 ? "Saved draft storage failed. Your current draft is still here; the saved file was preserved."
                 : "The saved draft could not be written and is tried again at the next change. Your current draft is still here.";

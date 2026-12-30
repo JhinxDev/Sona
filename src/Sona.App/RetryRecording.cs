@@ -68,6 +68,7 @@ public partial class MainWindow
             var original = await RecognizeAsync((byte[])kept.Audio.Clone(), cancellation.Token);
             if (current.State == SessionState.Cancelled || !ReferenceEquals(current, session)) return;
             var polished = await PolishAsync(original, cancellation.Token, kept.AppName, sessionDeliveryPreferences);
+            recoverySequence = await ClipboardBackAsync(recoverySequence);
             cancellation.Token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(current, session) || current.State == SessionState.Cancelled) return;
             var completed = current.Complete(original, polished.Text);

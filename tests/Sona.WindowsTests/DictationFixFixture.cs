@@ -171,6 +171,11 @@ internal static class DictationFixFixture
                     typeof(MainWindow).GetField("cleanupInstalling", Hidden)!.SetValue(window, false);
                     Call("RefreshSettingsActions");
 
+                    names = ["Desk", "Webcam"]; settings.Device = 1; Refresh();
+                    using (var choose = JsonDocument.Parse("{\"device\":1}"))
+                        reply = await (Task<AgentReply>)Call("HandleAgentAsync", new AgentRequest("settings.patch", choose.RootElement), CancellationToken.None)!;
+                    check(reply.Ok && Saved().DeviceName == "Webcam" && Selected() == "Webcam", "An agent that asks for the position of a missing microphone gets the one that is there now");
+
                     // A failed recognition keeps the recording in memory.
                     window.RecognitionForTests = (wav, _) => { Array.Clear(wav); return Task.FromException<string>(new IOException("Local transcription failed.")); };
                     var retry = Part<Button>("RetryButton");
@@ -193,6 +198,19 @@ internal static class DictationFixFixture
                     await Begin();
                     check(kept != null && kept.All(x => x == 0) && window.KeptAudioForTests == null && retry.Visibility == Visibility.Collapsed, "The next dictation wipes the kept recording");
                     await Cancel();
+
+                    // A start that fails leaves the kept recording for Try again.
+                    window.RecognitionForTests = (_, _) => Task.FromException<string>(new IOException("Local transcription failed."));
+                    await Begin(); await window.StopForTestsAsync();
+                    kept = window.KeptAudioForTests;
+                    var recorders = window.RecorderForTests;
+                    window.RecorderForTests = () => new Recorder(_ => throw new ArgumentException("Pretend device refusal."));
+                    check(!await Begin() && kept != null && ReferenceEquals(window.KeptAudioForTests, kept) && kept.Any(x => x != 0) && retry.Visibility == Visibility.Visible && retry.IsEnabled,
+                        "A dictation that cannot start keeps the recording and offers Try again");
+                    window.RecorderForTests = recorders;
+                    window.RecognitionForTests = (_, _) => Task.FromResult("Words after all.");
+                    await window.RetryForTestsAsync();
+                    check(Draft() == "Words after all." && window.KeptAudioForTests == null, "Try again works after a start that failed");
                     var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
                     window.RecognitionForTests = (_, token) => pending.Task.WaitAsync(token);
                     await Begin(); var stopping = window.StopForTestsAsync(); await Task.Delay(20);
@@ -237,6 +255,13 @@ internal static class DictationFixFixture
                         check(window.SessionForTests == SessionState.Ready && Draft() == heard, name + " does not mark a finished draft as cancelled");
                     }
 
+                    // Locking the PC while the draft goes in stops the paste.
+                    heard = "Words on the way.";
+                    await Begin(); paste.OnStage = () => window.OnSessionSwitch(SessionSwitchReason.SessionLock);
+                    await window.StopForTestsAsync(); await Idle();
+                    check(paste is { Stages: 1, Pastes: 0, Enters: 0, Clipboard: "fixture prior clipboard" } && window.SessionForTests == SessionState.Ready && Draft() == heard,
+                        "Locking the PC during a paste cancels it and keeps the draft");
+
                     // A later message about something else.
                     window.OverlayForTests.UpdateTranscript("Live words of the last dictation.", "Live");
                     Call("ShowShortcutNotice", "Something else", "About something else.");
@@ -276,14 +301,23 @@ internal static class DictationFixFixture
                         check(pressed.Handled && Draft() == "Remote disconnect words.", "Enter on the row still opens the draft");
                     }
 
-                    // Quit saves the edits of the current draft.
+                    // Quit saves the edits of the current draft, and waits for the owner's old clipboard.
+                    heard = "Words for a slow app.";
+                    await Begin();
+                    var slow = paste; var oldClipboard = new TaskCompletionSource(); var waits = 0;
+                    slow.Unreadable = true;
+                    slow.Later = () => slow.Pastes > 0 && ++waits > 12 ? oldClipboard.Task : Task.CompletedTask;
+                    await Task.WhenAny(window.StopForTestsAsync(), Task.Delay(2000));
+                    check(slow.Clipboard == heard, "The slow app still finds the draft on the clipboard");
                     Part<TextBox>("Draft").Text = "Edited just before quitting.";
                     var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                     window.Closed += (_, _) =>
                     {
                         check(File.ReadAllText(Path.Combine(profile, "history.json")).Contains("Edited just before quitting."), "Quit keeps the edits of the current draft");
+                        check(slow.Clipboard == "fixture prior clipboard", "Quit waits until the old clipboard is back");
                         closed.TrySetResult();
                     };
+                    _ = Task.Delay(500).ContinueWith(_ => oldClipboard.TrySetResult(), TaskScheduler.FromCurrentSynchronizationContext());
                     window.RequestQuit();
                     await closed.Task.WaitAsync(TimeSpan.FromSeconds(15));
                 }

@@ -79,6 +79,7 @@ public partial class MainWindow : Window
         FitToScreen();
         CommandBindings.Add(new System.Windows.Input.CommandBinding(RepositoryLinks.Open, OpenRepository));
         escape = new EscapeGuard(RequestCancel);
+        insertion.LateRestoreFailed = () => StatusDetail.Text += " Windows could not restore all previous clipboard content.";
         if (arguments.Contains("--test-ui")) { overlay.SuppressNativeDisplayForTests = true; ShowActivated = false; WindowStartupLocation = WindowStartupLocation.Manual; Left = -16000; Top = -16000; RecordButton.IsEnabled = false; StartWithWindows.IsEnabled = false; if (arguments.Contains("--compact")) { Width = 740; Height = 530; } }
         Vocabulary.Text = string.Join("\n", preferences.Terms.Concat(preferences.Vocabulary.Select(x => x.Spoken + " = " + x.Written)));
         Snippets.Text = SnippetRules.Format(preferences.Snippets);
@@ -235,7 +236,7 @@ public partial class MainWindow : Window
         if (transcriber.ResidentCleanupPending) { const string msg = "The previous model still needs cleanup. Use Unload now before recording again."; StatusDetail.Text = msg; NotifyTrayErrorIfHidden("Sona needs attention", msg); return false; }
         if (!transcriber.AvailableFor(preferences)) { const string msg = "Install the selected local engine before recording."; ReportError(msg); NotifyTrayErrorIfHidden("Sona needs attention", msg); return false; }
         SetWaitingAside();
-        DiscardKeptRecording(); leftDesktop = false;
+        leftDesktop = false;
         cancellation?.Dispose(); cancellation = new(); submitOnComplete = false; recordingLimitReached = recordingInterrupted = false; fallbackCopied = false; pendingSubmission.Complete();
         // Own preparation before the first asynchronous readiness wait. A late
         // capture cannot install a destination into a cancelled or newer session.
@@ -301,7 +302,8 @@ public partial class MainWindow : Window
             var microphone = ResolveMicrophone(preferences.DeviceName, preferences.Device);
             capture.Start(microphone.Device);
             if (admission != null && !admission()) { Cancel(); return false; }
-            hotkeys?.Recording(true); timer.Start();
+            // Only a recording that really runs replaces the one kept for Try again.
+            DiscardKeptRecording(); hotkeys?.Recording(true); timer.Start();
             Status.Text = "Listening"; StatusDetail.Text = target == null ? recordingCapture.Detail : "Destination: " + Insertion.AppName(target) + ". Keep that composer focused. Esc cancels."; RecordButton.Content = "Stop";
             if (microphone.Missing != null) StatusDetail.Text = microphone.Missing + " is not connected, so Sona uses the Windows default microphone. " + StatusDetail.Text;
             overlay.UpdateTarget(destinationContext.Label);
@@ -412,6 +414,7 @@ public partial class MainWindow : Window
             var cleanupResult = await PolishAsync(original, cancellation!.Token, settings: sessionDeliveryPreferences);
             // A very short dictation can end before Sona knows on which page it started.
             if (!startPage.Known) await Task.WhenAny(startPage.Reading, Task.Delay(PageReadLimit, cancellation.Token));
+            recoverySequence = await ClipboardBackAsync(recoverySequence);
             cancellation.Token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(current, session) || current.State == SessionState.Cancelled) return;
             submitOnComplete |= pendingSubmission.IsRequested;
@@ -535,6 +538,7 @@ public partial class MainWindow : Window
         RefreshSettingsActions();
         try
         {
+            recoverySequence = await ClipboardBackAsync(recoverySequence);
             var result = preferences.PasteCompletedDraft ? await insertion.PasteAsync(destination, current.Draft, false, cancellation.Token, keepOnFailure: preferences.CopyOnInsertionFailure, recoverySequence: recoverySequence) : await insertion.InsertAsync(destination, current.Draft, cancellation.Token);
             if (result.Inserted) { current.MarkInserted(); MarkHistoryInserted(); preparedInsertionTest = false; }
             Status.Text = result.Inserted ? "Draft inserted" : "Draft ready"; StatusDetail.Text = result.Detail;
@@ -778,6 +782,7 @@ public partial class MainWindow : Window
         if (recorder == null && !processing) RetainCurrentDraft();
         // The last chance for a write that failed earlier.
         if (historyWritePending) SaveHistory();
+        if (savedDraftWritePending) SaveEditedDrafts();
         shutdownPending = true; IsEnabled = false; StopEverything();
         modelLifetime.Cancel(); modelIdleTimer.Stop();
         try { await DrainForQuitAsync(liveOperation); }
@@ -826,6 +831,8 @@ public partial class MainWindow : Window
             catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException) { /* Quit continues; the pipe closes with the process. */ }
             agentServer = null;
         }
+        // The owner's clipboard goes back before Sona is gone.
+        await Task.WhenAny(insertion.ClipboardReturn);
         quitting = true; Close(); Application.Current.Shutdown();
     }
     private void ShowCleanupFailure(string status, string detail) { if (modelLifetime.IsCancellationRequested) { modelLifetime.Dispose(); modelLifetime = new(); } if (!arguments.Contains("--test-ui")) modelIdleTimer.Start(); shutdownPending = false; IsEnabled = true; Status.Text = status; StatusDetail.Text = detail; ShowActivated = false; WindowState = WindowState.Normal; Show(); }

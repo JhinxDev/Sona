@@ -22,6 +22,8 @@ public partial class MainWindow
                 if (HasUnsavedSettings) return new(false, Error: "Sona has unsaved settings. Save or revert the Settings and Discord protection edits before applying an agent patch.");
                 var baseline = WithCurrentMicrophone();
                 var next = AgentSettings.Apply(baseline, request.Parameters);
+                // With the saved microphone unplugged, another device may be at its old position, so asking for that position is a choice.
+                if (request.Parameters.TryGetProperty("device", out _) && ResolveMicrophone(baseline.DeviceName, baseline.Device).Missing != null) next.DeviceName = "";
                 // Only a new choice must be connected. A kept choice may be unplugged right now.
                 if (next.Device != baseline.Device || next.DeviceName != baseline.DeviceName)
                 {

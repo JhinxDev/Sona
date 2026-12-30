@@ -45,8 +45,18 @@ public sealed partial class Insertion
     /// <summary>The clipboard numbers around an attempt that put everything back.</summary>
     internal (uint Before, uint After)? LastClipboardRestored { get; private set; }
     internal ICompletedDraftTransport? PasteTransportForTests { get; set; }
+    /// <summary>Ends once the old clipboard of an unconfirmed paste is back. The paste itself does not wait for that.</summary>
+    internal Task ClipboardReturn { get; private set; } = Task.CompletedTask;
+    /// <summary>Told when the old clipboard could not be restored after the paste had already returned.</summary>
+    internal Action? LateRestoreFailed { get; set; }
+    // The numbers of the draft on the clipboard and of the owner's content before it.
+    private (uint Draft, uint Before) borrowed;
+    /// <summary>The clipboard number to compare with. While the old clipboard is on its way back, the draft counts as it.</summary>
+    internal uint OwnersSequence(uint now) => !ClipboardReturn.IsCompleted && now == borrowed.Draft ? borrowed.Before : now;
     public async Task<(bool Inserted, string Detail)> PasteAsync(DraftTarget? target, string text, bool submit, CancellationToken cancellation = default, bool keepOnFailure = false, uint? recoverySequence = null, Func<bool>? requestSubmission = null, Func<bool>? samePage = null, long? copiedAt = null)
     {
+        // An earlier draft may still be on the clipboard. Saving now would take it for the owner's own content.
+        await Task.WhenAny(ClipboardReturn);
         LastSubmissionAccepted = LastPasteConfirmed = LastDraftOnClipboard = LastClipboardRestorationFailed = LastRefusedBeforeInput = LastPageChanged = false;
         LastPasteReadback = PasteReadback.NotRequested;
         LastClipboardStatus = "NotUsed";
@@ -241,42 +251,52 @@ public sealed partial class Insertion
         finally
         {
             // A slow app reads the clipboard late. Taking the draft away too early makes it paste,
-            // and maybe send, what was there before. A newer copy by the owner ends the wait.
-            if (pasted && !unicode && !confirmed && changed)
-                while (held < UnconfirmedPasteHoldMilliseconds && transport.ClipboardSequence == sequence) await Hold(100);
-            // A newer owner copy always wins. Never restore across a clipboard change.
-            if (changed && transport.ClipboardSequence == sequence)
+            // and maybe send, what was there before. So an unconfirmed paste returns at once and the
+            // old clipboard comes back later, while dictation, Enter and Quit work as usual.
+            var late = pasted && !unicode && !confirmed && changed;
+            if (late) { borrowed = (sequence, capturedAt); LastClipboardStatus = "Returning"; ClipboardReturn = Restore(); }
+            else await Restore();
+
+            async Task Restore()
             {
-                // Recovery is for an insertion that could not be attempted.
-                // A missing send acknowledgement is not a failed paste. Even
-                // uncertain pastes restore the prior clipboard and ask for review.
-                if (allowRecovery && !cancellation.IsCancellationRequested && !LastPasteRequested) { LastDraftOnClipboard = true; LastDraftClipboardSequence = sequence; LastClipboardStatus = "RecoveryRetained"; }
-                else for (var attempt = 0; attempt < 3; attempt++)
+                // A newer copy by the owner ends the wait.
+                if (late)
+                    while (held < UnconfirmedPasteHoldMilliseconds && transport.ClipboardSequence == sequence) await Hold(100);
+                // A newer owner copy always wins. Never restore across a clipboard change.
+                if (changed && transport.ClipboardSequence == sequence)
                 {
-                    if (transport.ClipboardSequence != sequence) { LastClipboardRestorationFailed = false; break; }
-                    try
+                    // Recovery is for an insertion that could not be attempted.
+                    // A missing send acknowledgement is not a failed paste. Even
+                    // uncertain pastes restore the prior clipboard and ask for review.
+                    if (allowRecovery && !cancellation.IsCancellationRequested && !LastPasteRequested) { LastDraftOnClipboard = true; LastDraftClipboardSequence = sequence; LastClipboardStatus = "RecoveryRetained"; }
+                    else for (var attempt = 0; attempt < 3; attempt++)
                     {
-                        var restored = transport.RestoreClipboard(previous, sequence);
-                        if (restored.Status is ClipboardChangeStatus.Restored or ClipboardChangeStatus.OwnershipChanged)
+                        if (transport.ClipboardSequence != sequence) { LastClipboardRestorationFailed = false; break; }
+                        try
                         {
-                            LastClipboardRestorationFailed = false; LastClipboardStatus = restored.Status.ToString();
-                            if (restored.Status == ClipboardChangeStatus.Restored) LastClipboardRestored = (capturedAt, restored.Sequence);
-                            break;
+                            var restored = transport.RestoreClipboard(previous, sequence);
+                            if (restored.Status is ClipboardChangeStatus.Restored or ClipboardChangeStatus.OwnershipChanged)
+                            {
+                                LastClipboardRestorationFailed = false; LastClipboardStatus = restored.Status.ToString();
+                                if (restored.Status == ClipboardChangeStatus.Restored) LastClipboardRestored = (capturedAt, restored.Sequence);
+                                break;
+                            }
+                            if (restored.Status == ClipboardChangeStatus.FailedOwnedPartial) sequence = restored.Sequence;
+                            LastClipboardRestorationFailed = true;
+                            LastClipboardStatus = "RestorationFailed";
+                            if (attempt < 2) await transport.Delay(40);
                         }
-                        if (restored.Status == ClipboardChangeStatus.FailedOwnedPartial) sequence = restored.Sequence;
-                        LastClipboardRestorationFailed = true;
-                        LastClipboardStatus = "RestorationFailed";
-                        if (attempt < 2) await transport.Delay(40);
-                    }
-                    catch (Exception ex) when (ex is ExternalException or InvalidOperationException)
-                    {
-                        LastClipboardRestorationFailed = true;
-                        LastClipboardStatus = "RestorationFailed";
-                        if (attempt < 2) await transport.Delay(40);
+                        catch (Exception ex) when (ex is ExternalException or InvalidOperationException)
+                        {
+                            LastClipboardRestorationFailed = true;
+                            LastClipboardStatus = "RestorationFailed";
+                            if (attempt < 2) await transport.Delay(40);
+                        }
                     }
                 }
+                (previous as IDisposable)?.Dispose();
+                if (late && LastClipboardRestorationFailed) LateRestoreFailed?.Invoke();
             }
-            (previous as IDisposable)?.Dispose();
         }
     }
     private const int UnconfirmedPasteHoldMilliseconds = 2500;
