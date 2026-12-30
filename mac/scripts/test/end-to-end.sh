@@ -33,6 +33,11 @@ result() { # waits for the end of a dictation
   done
   echo timeout
 }
+listening() { # the phase once Sona records, or the last one seen after a few seconds
+  local phase
+  for _ in $(seq 1 12); do phase="$(field data.phase status)"; [[ "$phase" == recording ]] && break; sleep 0.25; done
+  echo "$phase"
+}
 writer=com.apple.TextEdit
 typed() { "$work/keys" read "$writer"; }
 has_text_box() {
@@ -94,8 +99,10 @@ picture main-window
 echo "Hold Right Command in a text box"
 fresh_document
 printf 'what was copied before' | pbcopy
-"$work/keys" hold $RIGHT_COMMAND 4.5 & sleep 2.5; picture recording
-check "Sona listens while the key is down" "recording" "$(field data.phase status)"
+"$work/keys" hold $RIGHT_COMMAND 7 & sleep 1.5
+# The question comes first: a picture can take seconds on these Macs.
+check "Sona listens while the key is down" "recording" "$(listening)"
+picture recording
 wait $!
 check "text was pasted" "^pasted$" "$(result)"
 picture pasted
@@ -108,8 +115,8 @@ fresh_document
 "$work/keys" hold $RIGHT_COMMAND 4.5; "$work/keys" hold $RIGHT_COMMAND 0.1; "$work/keys" hold $RIGHT_COMMAND 0.1
 check "the first text still arrives" "^pasted$" "$(result)"
 sleep 1
-"$work/keys" hold $RIGHT_COMMAND 4.5 & sleep 2.5
-check "the next press records again" "recording" "$(field data.phase status)"
+"$work/keys" hold $RIGHT_COMMAND 6 & sleep 1.5
+check "the next press records again" "recording" "$(listening)"
 wait $!
 check "the next text arrives" "^pasted$" "$(result)"
 
